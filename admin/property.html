@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Property | Kofa Admin</title>
+    <link rel="stylesheet" href="../css/style.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <div>
+          <a class="brand" href="../index.html">Kofa</a>
+          <span class="role-tag">Admin workspace</span>
+        </div>
+        <nav class="side-nav" aria-label="Admin">
+          <a href="index.html">Overview</a>
+          <a href="users.html">Users</a>
+          <a href="properties.html" aria-current="page">Properties</a>
+          <a href="complaints.html">Complaints</a>
+          <a href="payments.html">Payments</a>
+          <a href="settings.html">Settings</a>
+        </nav>
+      </aside>
+      <main class="app-main" id="main">
+        <div class="page-head">
+          <div>
+            <h1 data-admin-property-title>Property</h1>
+            <p data-admin-property-location>Loading property details…</p>
+          </div>
+          <div class="actions">
+            <a class="btn btn-ghost" href="properties.html">Back to properties</a>
+          </div>
+        </div>
+        <div class="cols" data-admin-property-details hidden>
+          <div class="stack">
+            <div class="gallery" data-admin-property-gallery></div>
+            <section class="card">
+              <h2>About this property</h2>
+              <p data-admin-property-description></p>
+            </section>
+          </div>
+          <aside class="stack">
+            <section class="card">
+              <h2>Property details</h2>
+              <dl class="ledger" data-admin-property-ledger></dl>
+            </section>
+            <section class="card">
+              <h2>People</h2>
+              <p data-admin-property-owner></p>
+              <p data-admin-property-agent></p>
+            </section>
+          </aside>
+        </div>
+      </main>
+    </div>
+    <script src="../js/main.js" defer></script>
+    <script src="../js/backend.js" defer></script>
+  </body>
+</html>
