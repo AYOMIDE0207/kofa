@@ -13,7 +13,7 @@ function fail(status, message) {
   throw error;
 }
 
-async function await audit(req, action, entityType, entityId) {
+async function audit(req, action, entityType, entityId) {
   await db.prepare(`
     INSERT INTO admin_audit (admin_id, action, entity_type, entity_id)
     VALUES (?, ?, ?, ?)
