@@ -98,10 +98,10 @@ function publicProperty(row) {
   };
 }
 
-const userById = db.prepare(`
+const userById = { get: (...args) => await db.prepare(`
   SELECT id, name, email, phone, role, status, is_demo, created_at
   FROM users WHERE id = ?
-`);
+`).get(...args) };
 
 router.post("/auth/register", authLimiter, upload.fields([
   { name: "id_file", maxCount: 1 },
@@ -120,7 +120,7 @@ router.post("/auth/register", authLimiter, upload.fields([
     return fail(400, "Check the required fields and accept the terms before registering.");
   }
   if (role === "agent" && !idFile) return fail(400, "Agents must upload an identity document for review.");
-  if (db.prepare("SELECT id FROM users WHERE email = ?").get(email)) {
+  if (await db.prepare("SELECT id FROM users WHERE email = ?").get(email)) {
     return fail(409, "An account with that email already exists.");
   }
 
@@ -128,7 +128,7 @@ router.post("/auth/register", authLimiter, upload.fields([
   try {
     const passwordHash = await bcrypt.hash(password, 12);
     const status = role === "agent" ? "pending" : "active";
-    const result = db.prepare(`
+    const result = await db.prepare(`
       INSERT INTO users (name, email, phone, password_hash, role, status,
                          property_state, agency, id_type, id_document)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -140,7 +140,7 @@ router.post("/auth/register", authLimiter, upload.fields([
       role === "agent" ? idDocument : null
     );
     if (role !== "agent") removeUpload("agent-ids", idDocument);
-    const user = userById.get(result.lastInsertRowid);
+    const user = await userById.get(result.lastInsertRowid);
     await new Promise((resolve, reject) => {
       req.session.regenerate((error) => error ? reject(error) : resolve());
     });
@@ -156,7 +156,7 @@ router.post("/auth/register", authLimiter, upload.fields([
 router.post("/auth/login", authLimiter, asyncRoute(async (req, res) => {
   const login = value(req.body.login).toLowerCase();
   const password = value(req.body.password);
-  const user = db.prepare(`
+  const user = await db.prepare(`
     SELECT id, name, email, phone, password_hash, role, status, is_demo, created_at
     FROM users WHERE lower(email) = ? OR phone = ?
   `).get(login, value(req.body.login));
@@ -174,7 +174,7 @@ router.post("/auth/login", authLimiter, asyncRoute(async (req, res) => {
   res.json({ user });
 }));
 
-router.post("/auth/logout", (req, res, next) => {
+router.post("/auth/logout", async (req, res, next) => {
   if (!req.session) return res.json({ ok: true });
   req.session.destroy((error) => {
     if (error) return next(error);
@@ -183,7 +183,7 @@ router.post("/auth/logout", (req, res, next) => {
   });
 });
 
-router.get("/listings", (req, res) => {
+router.get("/listings", async (req, res) => {
   const clauses = ["status = 'published'", "deleted_at IS NULL"];
   const params = [];
   const q = value(req.query.q);
@@ -210,7 +210,7 @@ router.get("/listings", (req, res) => {
       clauses.push("amenities LIKE ?");
       params.push(`%\"${item}\"%`);
     });
-  const rows = db.prepare(`
+  const rows = await db.prepare(`
     SELECT id, title, type, available, beds, baths, toilets, description, amenities,
            state, area, rent, public_price, agent_id, agent_name, agent_code, agent_phone, photos, created_at
     FROM properties WHERE ${clauses.join(" AND ")}
@@ -219,8 +219,8 @@ router.get("/listings", (req, res) => {
   res.json({ listings: rows.map(publicProperty) });
 });
 
-router.get("/listings/:id", (req, res) => {
-  const row = db.prepare(`
+router.get("/listings/:id", async (req, res) => {
+  const row = await db.prepare(`
     SELECT id, title, type, available, beds, baths, toilets, description, amenities,
            state, area, rent, public_price, agent_id, agent_name, agent_code, agent_phone, photos, created_at
     FROM properties WHERE id = ? AND status IN ('published', 'rented') AND deleted_at IS NULL
@@ -229,10 +229,10 @@ router.get("/listings/:id", (req, res) => {
   res.json({ listing: publicProperty(row) });
 });
 
-router.get("/agents/:id", (req, res) => {
+router.get("/agents/:id", async (req, res) => {
   const agentId = Number(req.params.id);
   if (!Number.isSafeInteger(agentId) || agentId <= 0) return fail(404, "Agent profile not found.");
-  const agent = db.prepare(`
+  const agent = await db.prepare(`
     SELECT id, name, phone, property_state, agency, created_at,
            (SELECT COUNT(*) FROM properties
             WHERE agent_id = users.id AND status = 'rented') AS rented_homes
@@ -240,7 +240,7 @@ router.get("/agents/:id", (req, res) => {
     WHERE id = ? AND role = 'agent' AND status = 'active'
   `).get(agentId);
   if (!agent) return fail(404, "Agent profile not found.");
-  const listings = db.prepare(`
+  const listings = await db.prepare(`
     SELECT id, title, type, available, beds, baths, toilets, description, amenities,
            state, area, rent, public_price, agent_id, agent_name, agent_code,
            agent_phone, photos, created_at
@@ -257,8 +257,8 @@ router.get("/agents/:id", (req, res) => {
   });
 });
 
-router.get("/saved-homes", requireRole("tenant"), (req, res) => {
-  const rows = db.prepare(`
+router.get("/saved-homes", requireRole("tenant"), async (req, res) => {
+  const rows = await db.prepare(`
     SELECT p.id, p.title, p.type, p.available, p.beds, p.baths, p.toilets, p.description,
            p.amenities, p.state, p.area, p.rent, p.public_price, p.agent_id, p.agent_name, p.agent_code,
            p.agent_phone, p.photos, p.created_at
@@ -270,48 +270,48 @@ router.get("/saved-homes", requireRole("tenant"), (req, res) => {
   res.json({ listings: rows.map(publicProperty) });
 });
 
-router.put("/saved-homes/:propertyId", requireRole("tenant"), (req, res) => {
+router.put("/saved-homes/:propertyId", requireRole("tenant"), async (req, res) => {
   const propertyId = Number(req.params.propertyId);
   if (!Number.isSafeInteger(propertyId) || propertyId <= 0 ||
-      !db.prepare("SELECT id FROM properties WHERE id = ? AND status = 'published' AND deleted_at IS NULL").get(propertyId)) {
+      !await db.prepare("SELECT id FROM properties WHERE id = ? AND status = 'published' AND deleted_at IS NULL").get(propertyId)) {
     return fail(404, "This home is not available to save.");
   }
-  db.prepare("INSERT OR IGNORE INTO saved_homes (user_id, property_id) VALUES (?, ?)")
+  await db.prepare("INSERT INTO saved_homes (user_id, property_id) VALUES (?, ?) ON CONFLICT (user_id, property_id) DO NOTHING")
     .run(req.user.id, propertyId);
   res.json({ saved: true });
 });
 
-router.delete("/saved-homes/:propertyId", requireRole("tenant"), (req, res) => {
+router.delete("/saved-homes/:propertyId", requireRole("tenant"), async (req, res) => {
   const propertyId = Number(req.params.propertyId);
   if (!Number.isSafeInteger(propertyId) || propertyId <= 0) {
     return fail(400, "Invalid saved home.");
   }
-  db.prepare("DELETE FROM saved_homes WHERE user_id = ? AND property_id = ?")
+  await db.prepare("DELETE FROM saved_homes WHERE user_id = ? AND property_id = ?")
     .run(req.user.id, propertyId);
   res.json({ saved: false });
 });
 
-router.get("/tenant/overview", requireRole("tenant"), (req, res) => {
-  const saved = db.prepare("SELECT COUNT(*) AS count FROM saved_homes WHERE user_id = ?").get(req.user.id).count;
-  const inspections = db.prepare(`
+router.get("/tenant/overview", requireRole("tenant"), async (req, res) => {
+  const saved = await db.prepare("SELECT COUNT(*) AS count FROM saved_homes WHERE user_id = ?").get(req.user.id).count;
+  const inspections = await db.prepare(`
     SELECT COUNT(*) AS count FROM inspections
-    WHERE tenant_id = ? AND status IN ('pending', 'confirmed') AND visit_date >= date('now')
+    WHERE tenant_id = ? AND status IN ('pending', 'confirmed') AND visit_date >= CURRENT_DATE::text
   `).get(req.user.id).count;
-  const paymentsDue = db.prepare(`
+  const paymentsDue = await db.prepare(`
     SELECT COALESCE(SUM(total_amount), 0) AS amount FROM payments
     WHERE tenant_id = ? AND status = 'initialized'
   `).get(req.user.id).amount;
   res.json({ saved_homes: saved, upcoming_inspections: inspections, payments_due: paymentsDue });
 });
 
-router.get("/landlord/overview", requireRole("landlord"), (req, res) => {
-  const properties = db.prepare(`
+router.get("/landlord/overview", requireRole("landlord"), async (req, res) => {
+  const properties = await db.prepare(`
     SELECT COUNT(*) AS total,
            SUM(CASE WHEN status = 'pool' THEN 1 ELSE 0 END) AS in_pool,
            SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) AS published
     FROM properties WHERE owner_id = ? AND deleted_at IS NULL
   `).get(req.user.id);
-  const payments = db.prepare(`
+  const payments = await db.prepare(`
     SELECT COALESCE(SUM(CASE WHEN pay.status = 'paid' THEN pay.rent_amount ELSE 0 END), 0) AS received,
            COALESCE(SUM(CASE WHEN pay.status = 'initialized' THEN pay.rent_amount ELSE 0 END), 0) AS pending
     FROM payments pay
@@ -327,8 +327,8 @@ router.get("/landlord/overview", requireRole("landlord"), (req, res) => {
   });
 });
 
-router.get("/landlord/payments", requireRole("landlord"), (req, res) => {
-  const payments = db.prepare(`
+router.get("/landlord/payments", requireRole("landlord"), async (req, res) => {
+  const payments = await db.prepare(`
     SELECT pay.id, pay.rent_amount, pay.total_amount, pay.status, pay.paid_at, pay.created_at,
            prop.title AS property_title, prop.area, prop.state, tenant.name AS tenant_name
     FROM payments pay
@@ -340,17 +340,17 @@ router.get("/landlord/payments", requireRole("landlord"), (req, res) => {
   res.json({ payments });
 });
 
-router.get("/agent/overview", requireRole("agent"), (req, res) => {
-  const listings = db.prepare(`
+router.get("/agent/overview", requireRole("agent"), async (req, res) => {
+  const listings = await db.prepare(`
     SELECT COUNT(*) AS total,
            SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) AS live
     FROM properties WHERE agent_id = ? AND deleted_at IS NULL
   `).get(req.user.id);
-  const inspections = db.prepare(`
+  const inspections = await db.prepare(`
     SELECT COUNT(*) AS count FROM inspections
     WHERE agent_id = ? AND status = 'pending'
   `).get(req.user.id).count;
-  const commissions = db.prepare(`
+  const commissions = await db.prepare(`
     SELECT COALESCE(SUM(CASE WHEN commission_status = 'held' THEN commission_amount ELSE 0 END), 0) AS held,
            COALESCE(SUM(CASE WHEN commission_status = 'released' THEN commission_amount ELSE 0 END), 0) AS released,
            COALESCE(SUM(CASE WHEN status = 'initialized' THEN commission_amount ELSE 0 END), 0) AS pending
@@ -366,8 +366,8 @@ router.get("/agent/overview", requireRole("agent"), (req, res) => {
   });
 });
 
-router.get("/agent/commissions", requireRole("agent"), (req, res) => {
-  const payments = db.prepare(`
+router.get("/agent/commissions", requireRole("agent"), async (req, res) => {
+  const payments = await db.prepare(`
     SELECT pay.id, pay.rent_amount, pay.commission_amount, pay.commission_status, pay.status,
            pay.paid_at, pay.created_at, prop.title AS property_title,
            tenant.name AS tenant_name
@@ -380,13 +380,13 @@ router.get("/agent/commissions", requireRole("agent"), (req, res) => {
   res.json({ payments });
 });
 
-router.get("/media/:filename", (req, res) => {
+router.get("/media/:filename", async (req, res) => {
   const filename = value(req.params.filename);
   if (!/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(filename)) return res.sendStatus(404);
-  const property = db.prepare("SELECT owner_id, agent_id, status, photos FROM properties WHERE deleted_at IS NULL").all()
+  const property = await db.prepare("SELECT owner_id, agent_id, status, photos FROM properties WHERE deleted_at IS NULL").all()
     .find((row) => JSON.parse(row.photos || "[]").includes(filename));
   if (!property) return res.sendStatus(404);
-  const user = req.session && req.session.userId ? userById.get(req.session.userId) : null;
+  const user = req.session && req.session.userId ? await userById.get(req.session.userId) : null;
   const isOwner = user && (user.id === property.owner_id || user.id === property.agent_id ||
     user.role === "admin" || (user.role === "agent" && user.status === "active" && property.status === "pool"));
   if (property.status !== "published" && !isOwner) return res.sendStatus(404);
@@ -398,7 +398,7 @@ router.get("/media/:filename", (req, res) => {
 
 router.post("/properties", requireRole("landlord"), upload.fields([
   { name: "photos", maxCount: 10 }
-]), (req, res) => {
+]), async (req, res) => {
   const title = value(req.body.title);
   const propertyType = value(req.body.type);
   const state = value(req.body.state);
@@ -415,7 +415,7 @@ router.post("/properties", requireRole("landlord"), upload.fields([
     .map((file) => uploadPath(file, "property-photos"));
   try {
     const amenities = Array.isArray(req.body.am) ? req.body.am : req.body.am ? [req.body.am] : [];
-    const result = db.prepare(`
+    const result = await db.prepare(`
       INSERT INTO properties
         (owner_id, title, type, available, beds, baths, toilets, description, amenities,
          state, area, address, rent, photos, status)
@@ -432,8 +432,8 @@ router.post("/properties", requireRole("landlord"), upload.fields([
   }
 });
 
-router.get("/agent/pool", requireRole("agent"), (req, res) => {
-  const rows = db.prepare(`
+router.get("/agent/pool", requireRole("agent"), async (req, res) => {
+  const rows = await db.prepare(`
     SELECT p.id, p.title, p.type, p.available, p.beds, p.baths, p.toilets, p.description,
            p.amenities, p.state, p.area, p.rent, p.public_price, p.photos, p.created_at,
            owner.name AS owner_name
@@ -448,8 +448,8 @@ router.get("/agent/pool", requireRole("agent"), (req, res) => {
   })) });
 });
 
-router.get("/landlord/properties", requireRole("landlord"), (req, res) => {
-  const rows = db.prepare(`
+router.get("/landlord/properties", requireRole("landlord"), async (req, res) => {
+  const rows = await db.prepare(`
     SELECT p.id, p.title, p.type, p.available, p.beds, p.baths, p.toilets, p.description,
            p.amenities, p.state, p.area, p.rent, p.public_price, p.agent_name, p.agent_code,
            p.agent_phone, p.agent_id, p.photos, p.status, p.deleted_at, p.created_at,
@@ -478,8 +478,8 @@ router.get("/landlord/properties", requireRole("landlord"), (req, res) => {
   })) });
 });
 
-router.get("/landlord/properties/:id", requireRole("landlord"), (req, res) => {
-  const row = db.prepare(`
+router.get("/landlord/properties/:id", requireRole("landlord"), async (req, res) => {
+  const row = await db.prepare(`
     SELECT p.id, p.title, p.type, p.available, p.beds, p.baths, p.toilets, p.description,
            p.amenities, p.state, p.area, p.rent, p.public_price, p.agent_name, p.agent_code,
            p.agent_phone, p.agent_id, p.photos, p.status, p.deleted_at, p.created_at,
@@ -512,15 +512,15 @@ router.get("/landlord/properties/:id", requireRole("landlord"), (req, res) => {
   } });
 });
 
-router.delete("/landlord/properties/:id", requireRole("landlord"), (req, res) => {
-  const property = db.prepare(`
+router.delete("/landlord/properties/:id", requireRole("landlord"), async (req, res) => {
+  const property = await db.prepare(`
     SELECT id, agent_id, deleted_at FROM properties WHERE id = ? AND owner_id = ?
   `).get(Number(req.params.id), req.user.id);
   if (!property || property.deleted_at) return fail(404, "Property not found.");
   if (property.agent_id !== null) {
     return fail(409, "An agent has published this property. Submit a deletion request for admin review.");
   }
-  const result = db.prepare(`
+  const result = await db.prepare(`
     UPDATE properties
     SET deleted_at = CURRENT_TIMESTAMP, status = 'unpublished', updated_at = CURRENT_TIMESTAMP
     WHERE id = ? AND owner_id = ? AND agent_id IS NULL AND deleted_at IS NULL
@@ -529,34 +529,34 @@ router.delete("/landlord/properties/:id", requireRole("landlord"), (req, res) =>
   res.json({ property: { id: property.id, status: "deleted" }, note: "Property deleted." });
 });
 
-router.post("/landlord/properties/:id/deletion-requests", requireRole("landlord"), (req, res) => {
+router.post("/landlord/properties/:id/deletion-requests", requireRole("landlord"), async (req, res) => {
   const reason = value(req.body.reason);
   if (reason.length < 10 || reason.length > 2000) {
     return fail(400, "Explain why you want to delete this listing (10 to 2,000 characters).");
   }
-  const createRequest = db.transaction(() => {
-    const property = db.prepare(`
+  const createRequest = db.transaction(async () => {
+    const property = await db.prepare(`
       SELECT id, agent_id, deleted_at FROM properties WHERE id = ? AND owner_id = ?
     `).get(Number(req.params.id), req.user.id);
     if (!property || property.deleted_at) return fail(404, "Property not found.");
     if (property.agent_id === null) {
       return fail(409, "This property has not been published by an agent. You can delete it directly.");
     }
-    const pending = db.prepare(`
+    const pending = await db.prepare(`
       SELECT id FROM property_deletion_requests WHERE property_id = ? AND status = 'pending'
     `).get(property.id);
     if (pending) return fail(409, "A deletion request for this property is already awaiting review.");
-    const result = db.prepare(`
+    const result = await db.prepare(`
       INSERT INTO property_deletion_requests (property_id, owner_id, reason)
       VALUES (?, ?, ?)
     `).run(property.id, req.user.id, reason);
     return result.lastInsertRowid;
   });
-  res.status(201).json({ deletion_request: { id: createRequest(), status: "pending" } });
+  res.status(201).json({ deletion_request: { id: await createRequest(), status: "pending" } });
 });
 
-router.get("/agent/properties", requireRole("agent"), (req, res) => {
-  const rows = db.prepare(`
+router.get("/agent/properties", requireRole("agent"), async (req, res) => {
+  const rows = await db.prepare(`
     SELECT id, title, type, available, beds, baths, toilets, description, amenities,
            state, area, rent, public_price, agent_name, agent_code, agent_phone, photos,
            status, created_at
@@ -568,11 +568,11 @@ router.get("/agent/properties", requireRole("agent"), (req, res) => {
   })) });
 });
 
-router.post("/agent/properties/:id/publish", requireRole("agent"), (req, res) => {
-  const property = db.prepare("SELECT id, rent, status, owner_id FROM properties WHERE id = ?").get(Number(req.params.id));
+router.post("/agent/properties/:id/publish", requireRole("agent"), async (req, res) => {
+  const property = await db.prepare("SELECT id, rent, status, owner_id FROM properties WHERE id = ?").get(Number(req.params.id));
   if (!property || property.status !== "pool") return fail(404, "This property is not available in the agent pool.");
-  const agent = db.prepare("SELECT name, phone FROM users WHERE id = ?").get(req.user.id);
-  const result = db.prepare(`
+  const agent = await db.prepare("SELECT name, phone FROM users WHERE id = ?").get(req.user.id);
+  const result = await db.prepare(`
     UPDATE properties
     SET agent_id = ?, agent_name = ?, agent_code = ?, agent_phone = ?,
         availability_note = ?, public_price = ?, status = 'published',
@@ -587,9 +587,9 @@ router.post("/agent/properties/:id/publish", requireRole("agent"), (req, res) =>
   res.json({ property: { id: property.id, status: "published" } });
 });
 
-router.patch("/agent/properties/:id/status", requireRole("agent"), (req, res) => {
+router.patch("/agent/properties/:id/status", requireRole("agent"), async (req, res) => {
   if (value(req.body.status) !== "unpublished") return fail(400, "Unsupported property status.");
-  const result = db.prepare(`
+  const result = await db.prepare(`
     UPDATE properties SET status = 'unpublished', updated_at = CURRENT_TIMESTAMP
     WHERE id = ? AND agent_id = ? AND status = 'published'
   `).run(Number(req.params.id), req.user.id);
@@ -597,10 +597,10 @@ router.patch("/agent/properties/:id/status", requireRole("agent"), (req, res) =>
   res.json({ property: { id: Number(req.params.id), status: "unpublished" } });
 });
 
-router.get("/inspections", requireAuth, (req, res) => {
+router.get("/inspections", requireAuth, async (req, res) => {
   const column = req.user.role === "agent" ? "i.agent_id" : "i.tenant_id";
   if (!["tenant", "agent"].includes(req.user.role)) return fail(403, "Only tenants and agents can view inspections.");
-  const rows = db.prepare(`
+  const rows = await db.prepare(`
     SELECT i.id, i.property_id, i.tenant_id, i.agent_id, i.visit_date, i.visit_time, i.note,
            i.status, i.created_at, p.title, p.area, p.state, p.rent, p.public_price,
            t.name AS tenant_name, t.phone AS tenant_phone,
@@ -615,8 +615,8 @@ router.get("/inspections", requireAuth, (req, res) => {
   res.json({ inspections: rows });
 });
 
-router.get("/payments", requireRole("tenant"), (req, res) => {
-  const payments = db.prepare(`
+router.get("/payments", requireRole("tenant"), async (req, res) => {
+  const payments = await db.prepare(`
     SELECT p.id, p.reference, p.rent_amount, p.commission_amount, p.total_amount, p.status,
            p.commission_status, p.paid_at, p.created_at, prop.title AS property_title
     FROM payments p
@@ -627,11 +627,11 @@ router.get("/payments", requireRole("tenant"), (req, res) => {
   res.json({ payments });
 });
 
-router.post("/inspections", requireRole("tenant"), (req, res) => {
+router.post("/inspections", requireRole("tenant"), async (req, res) => {
   const propertyId = Number(req.body.property_id);
   const visitDate = value(req.body.date);
   const visitTime = value(req.body.time);
-  const property = db.prepare(`
+  const property = await db.prepare(`
     SELECT id, agent_id FROM properties WHERE id = ? AND status = 'published'
   `).get(propertyId);
   if (!property) return fail(404, "This home is no longer available for inspection.");
@@ -641,28 +641,28 @@ router.post("/inspections", requireRole("tenant"), (req, res) => {
   if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(visitTime)) {
     return fail(400, "Choose a valid inspection time.");
   }
-  const result = db.prepare(`
+  const result = await db.prepare(`
     INSERT INTO inspections (property_id, tenant_id, agent_id, visit_date, visit_time, note)
     VALUES (?, ?, ?, ?, ?, ?)
   `).run(property.id, req.user.id, property.agent_id, visitDate, visitTime, value(req.body.note));
   res.status(201).json({ inspection: { id: result.lastInsertRowid, status: "pending" } });
 });
 
-router.patch("/agent/inspections/:id", requireRole("agent"), (req, res) => {
+router.patch("/agent/inspections/:id", requireRole("agent"), async (req, res) => {
   const status = value(req.body.status);
   if (!["confirmed", "declined", "done"].includes(status)) return fail(400, "Unsupported inspection status.");
-  const inspection = db.prepare("SELECT id, status FROM inspections WHERE id = ? AND agent_id = ?")
+  const inspection = await db.prepare("SELECT id, status FROM inspections WHERE id = ? AND agent_id = ?")
     .get(Number(req.params.id), req.user.id);
   if (!inspection) return fail(404, "Inspection not found.");
   if (status === "done" && inspection.status !== "confirmed") {
     return fail(409, "Only a confirmed inspection can be marked done.");
   }
-  db.prepare("UPDATE inspections SET status = ? WHERE id = ?").run(status, inspection.id);
+  await db.prepare("UPDATE inspections SET status = ? WHERE id = ?").run(status, inspection.id);
   res.json({ inspection: { id: inspection.id, status } });
 });
 
-router.patch("/inspections/:id/cancel", requireRole("tenant"), (req, res) => {
-  const result = db.prepare(`
+router.patch("/inspections/:id/cancel", requireRole("tenant"), async (req, res) => {
+  const result = await db.prepare(`
     UPDATE inspections SET status = 'cancelled'
     WHERE id = ? AND tenant_id = ? AND status IN ('pending', 'confirmed')
   `).run(Number(req.params.id), req.user.id);
@@ -670,11 +670,11 @@ router.patch("/inspections/:id/cancel", requireRole("tenant"), (req, res) => {
   res.json({ inspection: { id: Number(req.params.id), status: "cancelled" } });
 });
 
-router.post("/payments/initialize", requireRole("tenant"), (req, res) => {
+router.post("/payments/initialize", requireRole("tenant"), async (req, res) => {
   res.status(503).json({ error: "Payments are coming soon. You will not be charged." });
 });
 
-router.get("/payments/verify", requireRole("tenant"), (req, res) => {
+router.get("/payments/verify", requireRole("tenant"), async (req, res) => {
   res.status(503).json({ error: "Payments are coming soon. You will not be charged." });
 });
 
@@ -686,10 +686,10 @@ router.post("/reports", asyncRoute(async (req, res) => {
   if (!name || !contact || message.length < 10 || message.length > 4000) {
     return fail(400, "Enter your name, a contact method, and a report of at least 10 characters.");
   }
-  if (propertyId && !db.prepare("SELECT id FROM properties WHERE id = ?").get(propertyId)) {
+  if (propertyId && !await db.prepare("SELECT id FROM properties WHERE id = ?").get(propertyId)) {
     return fail(404, "The reported listing was not found.");
   }
-  const result = db.prepare(`
+  const result = await db.prepare(`
     INSERT INTO reports (property_id, reporter_id, name, contact, message)
     VALUES (?, ?, ?, ?, ?)
   `).run(propertyId, req.session.userId || null, name, contact, message);
