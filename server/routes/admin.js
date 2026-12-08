@@ -13,32 +13,32 @@ function fail(status, message) {
   throw error;
 }
 
-function audit(req, action, entityType, entityId) {
-  db.prepare(`
+async function await audit(req, action, entityType, entityId) {
+  await db.prepare(`
     INSERT INTO admin_audit (admin_id, action, entity_type, entity_id)
     VALUES (?, ?, ?, ?)
   `).run(req.user.id, action, entityType, entityId);
 }
 
-router.get("/overview", (req, res) => {
-  const scalar = (sql) => db.prepare(sql).get().count;
-  const pendingAgentPreview = db.prepare(`
+router.get("/overview", async (req, res) => {
+  const scalar = async (sql) => (await db.prepare(sql).get()).count;
+  const pendingAgentPreview = await db.prepare(`
     SELECT id, name, property_state, created_at
     FROM users WHERE role = 'agent' AND status = 'pending'
     ORDER BY created_at DESC, id DESC LIMIT 3
   `).all();
-  const latestComplaints = db.prepare(`
+  const latestComplaints = await db.prepare(`
     SELECT r.id, r.name, r.contact, r.message, r.created_at, p.title AS property_title
     FROM reports r LEFT JOIN properties p ON p.id = r.property_id
     WHERE r.status = 'open'
     ORDER BY r.created_at DESC, r.id DESC LIMIT 3
   `).all();
-  const recentUsers = db.prepare(`
+  const recentUsers = await db.prepare(`
     SELECT id, name, role, status, created_at
     FROM users WHERE role != 'admin'
     ORDER BY created_at DESC, id DESC LIMIT 5
   `).all();
-  const recentProperties = db.prepare(`
+  const recentProperties = await db.prepare(`
     SELECT p.id, p.title, p.area, p.state, p.status, p.created_at, owner.name AS owner_name
     FROM properties p
     LEFT JOIN users owner ON owner.id = p.owner_id
@@ -46,12 +46,12 @@ router.get("/overview", (req, res) => {
     ORDER BY p.created_at DESC, p.id DESC LIMIT 5
   `).all();
   res.json({
-    users: scalar("SELECT COUNT(*) AS count FROM users"),
-    agents_pending: scalar("SELECT COUNT(*) AS count FROM users WHERE role = 'agent' AND status = 'pending'"),
-    listings_published: scalar("SELECT COUNT(*) AS count FROM properties WHERE status = 'published'"),
-    deletion_requests_pending: scalar("SELECT COUNT(*) AS count FROM property_deletion_requests WHERE status = 'pending'"),
-    reports_open: scalar("SELECT COUNT(*) AS count FROM reports WHERE status = 'open'"),
-    payments_paid: scalar("SELECT COUNT(*) AS count FROM payments WHERE status = 'paid'"),
+    users: await scalar("SELECT COUNT(*) AS count FROM users"),
+    agents_pending: await scalar("SELECT COUNT(*) AS count FROM users WHERE role = 'agent' AND status = 'pending'"),
+    listings_published: await scalar("SELECT COUNT(*) AS count FROM properties WHERE status = 'published'"),
+    deletion_requests_pending: await scalar("SELECT COUNT(*) AS count FROM property_deletion_requests WHERE status = 'pending'"),
+    reports_open: await scalar("SELECT COUNT(*) AS count FROM reports WHERE status = 'open'"),
+    payments_paid: await scalar("SELECT COUNT(*) AS count FROM payments WHERE status = 'paid'"),
     pending_agent_preview: pendingAgentPreview,
     latest_complaints: latestComplaints,
     recent_users: recentUsers,
@@ -59,7 +59,7 @@ router.get("/overview", (req, res) => {
   });
 });
 
-router.get("/users", (req, res) => {
+router.get("/users", async (req, res) => {
   const clauses = ["1 = 1"];
   const params = [];
   const role = String(req.query.role || "");
@@ -78,7 +78,7 @@ router.get("/users", (req, res) => {
     const term = `%${query.toLowerCase()}%`;
     params.push(term, term, term);
   }
-  const users = db.prepare(`
+  const users = await db.prepare(`
     SELECT id, name, email, phone, role, status, property_state, agency, id_type, created_at,
            CASE WHEN id_document IS NULL THEN 0 ELSE 1 END AS has_id_document
     FROM users WHERE ${clauses.join(" AND ")}
@@ -87,8 +87,8 @@ router.get("/users", (req, res) => {
   res.json({ users });
 });
 
-router.get("/users/:id/id-document", (req, res) => {
-  const user = db.prepare("SELECT id_document FROM users WHERE id = ? AND role = 'agent'")
+router.get("/users/:id/id-document", async (req, res) => {
+  const user = await db.prepare("SELECT id_document FROM users WHERE id = ? AND role = 'agent'")
     .get(Number(req.params.id));
   if (!user || !user.id_document) return fail(404, "Identity document not found.");
   const filename = path.basename(user.id_document);
@@ -99,9 +99,9 @@ router.get("/users/:id/id-document", (req, res) => {
   res.sendFile(file);
 });
 
-router.patch("/users/:id/status", (req, res) => {
+router.patch("/users/:id/status", async (req, res) => {
   const status = String(req.body.status || "");
-  const user = db.prepare("SELECT id, role, status FROM users WHERE id = ?").get(Number(req.params.id));
+  const user = await db.prepare("SELECT id, role, status FROM users WHERE id = ?").get(Number(req.params.id));
   if (!user) return fail(404, "User not found.");
   const allowed = user.role === "agent"
     ? ["active", "pending", "suspended", "rejected"]
@@ -110,13 +110,13 @@ router.patch("/users/:id/status", (req, res) => {
   if (user.role === "admin" && user.id === req.user.id && status !== "active") {
     return fail(400, "You cannot suspend your own administrator account.");
   }
-  db.prepare("UPDATE users SET status = ? WHERE id = ?").run(status, user.id);
-  audit(req, `set status to ${status}`, "user", user.id);
+  await db.prepare("UPDATE users SET status = ? WHERE id = ?").run(status, user.id);
+  await audit(req, `set status to ${status}`, "user", user.id);
   res.json({ user: { id: user.id, status } });
 });
 
-router.get("/properties", (req, res) => {
-  const properties = db.prepare(`
+router.get("/properties", async (req, res) => {
+  const properties = await db.prepare(`
     SELECT p.id, p.title, p.type, p.state, p.area, p.rent, p.public_price, p.status,
            p.deleted_at, p.is_demo,
            p.created_at, p.owner_id, owner.name AS owner_name,
@@ -130,8 +130,8 @@ router.get("/properties", (req, res) => {
   res.json({ properties });
 });
 
-router.get("/properties/:id", (req, res) => {
-  const property = db.prepare(`
+router.get("/properties/:id", async (req, res) => {
+  const property = await db.prepare(`
     SELECT p.id, p.title, p.type, p.available, p.beds, p.baths, p.toilets, p.description,
            p.amenities, p.state, p.area, p.rent, p.public_price, p.photos, p.status,
            p.deleted_at, p.created_at, p.owner_id, p.agent_id,
@@ -156,8 +156,8 @@ router.get("/properties/:id", (req, res) => {
   });
 });
 
-router.get("/property-deletion-requests", (req, res) => {
-  const requests = db.prepare(`
+router.get("/property-deletion-requests", async (req, res) => {
+  const requests = await db.prepare(`
     SELECT r.id, r.property_id, r.owner_id, r.reason, r.status, r.admin_response,
            r.created_at, r.reviewed_at, p.title AS property_title, p.area, p.state, p.rent,
            owner.name AS owner_name, owner.email AS owner_email, admin.name AS reviewed_by_name
@@ -171,36 +171,36 @@ router.get("/property-deletion-requests", (req, res) => {
   res.json({ requests });
 });
 
-router.patch("/property-deletion-requests/:id", (req, res) => {
+router.patch("/property-deletion-requests/:id", async (req, res) => {
   const decision = String(req.body.decision || "");
   const response = typeof req.body.response === "string" ? req.body.response.trim() : "";
   if (!["approve", "reject"].includes(decision)) return fail(400, "Choose approve or reject.");
   if (!response || response.length > 2000) {
     return fail(400, "Write a response to the landlord (1 to 2,000 characters).");
   }
-  const review = db.transaction(() => {
-    const request = db.prepare(`
+  const review = db.transaction(async () => {
+    const request = await db.prepare(`
       SELECT id, property_id, status FROM property_deletion_requests WHERE id = ?
     `).get(Number(req.params.id));
     if (!request) return fail(404, "Deletion request not found.");
     if (request.status !== "pending") return fail(409, "This deletion request has already been reviewed.");
     if (decision === "approve") {
-      const property = db.prepare(`
+      const property = await db.prepare(`
         UPDATE properties
         SET deleted_at = CURRENT_TIMESTAMP, status = 'unpublished', updated_at = CURRENT_TIMESTAMP
         WHERE id = ? AND deleted_at IS NULL
       `).run(request.property_id);
       if (!property.changes) return fail(409, "This property has already been deleted.");
     }
-    db.prepare(`
+    await db.prepare(`
       UPDATE property_deletion_requests
       SET status = ?, admin_response = ?, reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP
       WHERE id = ? AND status = 'pending'
     `).run(decision === "approve" ? "approved" : "rejected", response, req.user.id, request.id);
-    audit(req, `${decision} property deletion request`, "property_deletion_request", request.id);
+    await audit(req, `${decision} property deletion request`, "property_deletion_request", request.id);
     return { id: request.id, status: decision === "approve" ? "approved" : "rejected" };
   });
-  const deletionRequest = review();
+  const deletionRequest = await review();
   res.json({
     deletion_request: deletionRequest,
     note: deletionRequest.status === "approved" ? "Deletion approved; the listing was removed."
@@ -208,25 +208,25 @@ router.patch("/property-deletion-requests/:id", (req, res) => {
   });
 });
 
-router.patch("/properties/:id/status", (req, res) => {
+router.patch("/properties/:id/status", async (req, res) => {
   const status = String(req.body.status || "");
   if (!["pool", "published", "rented", "unpublished", "rejected"].includes(status)) {
     return fail(400, "Unsupported property status.");
   }
-  const property = db.prepare("SELECT id, status, deleted_at FROM properties WHERE id = ?").get(Number(req.params.id));
+  const property = await db.prepare("SELECT id, status, deleted_at FROM properties WHERE id = ?").get(Number(req.params.id));
   if (!property) return fail(404, "Property not found.");
   if (property.deleted_at) return fail(409, "A deleted property cannot be restored or changed here.");
   if (status === "published" && property.status === "pool") {
     return fail(409, "A property must be published by an approved agent.");
   }
-  db.prepare("UPDATE properties SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+  await db.prepare("UPDATE properties SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
     .run(status, property.id);
-  audit(req, `set status to ${status}`, "property", property.id);
+  await audit(req, `set status to ${status}`, "property", property.id);
   res.json({ property: { id: property.id, status } });
 });
 
-router.get("/payments", (req, res) => {
-  const payments = db.prepare(`
+router.get("/payments", async (req, res) => {
+  const payments = await db.prepare(`
     SELECT p.id, p.reference, p.rent_amount, p.commission_amount, p.total_amount, p.status,
            p.commission_status, p.paid_at, p.created_at, prop.title AS property_title,
            tenant.name AS tenant_name, agent.name AS agent_name
@@ -239,22 +239,22 @@ router.get("/payments", (req, res) => {
   res.json({ payments });
 });
 
-router.patch("/payments/:id/commission", (req, res) => {
-  const payment = db.prepare("SELECT id, status, commission_status FROM payments WHERE id = ?")
+router.patch("/payments/:id/commission", async (req, res) => {
+  const payment = await db.prepare("SELECT id, status, commission_status FROM payments WHERE id = ?")
     .get(Number(req.params.id));
   if (!payment) return fail(404, "Payment not found.");
   if (payment.status !== "paid") return fail(409, "Commission can only be marked released after payment succeeds.");
   if (payment.commission_status === "released") return res.json({ payment: { id: payment.id, commission_status: "released" } });
-  db.prepare("UPDATE payments SET commission_status = 'released' WHERE id = ?").run(payment.id);
-  audit(req, "marked commission released in the ledger", "payment", payment.id);
+  await db.prepare("UPDATE payments SET commission_status = 'released' WHERE id = ?").run(payment.id);
+  await audit(req, "marked commission released in the ledger", "payment", payment.id);
   res.json({
     payment: { id: payment.id, commission_status: "released" },
     note: "Ledger updated only. No bank transfer was initiated."
   });
 });
 
-router.get("/reports", (req, res) => {
-  const reports = db.prepare(`
+router.get("/reports", async (req, res) => {
+  const reports = await db.prepare(`
     SELECT r.id, r.name, r.contact, r.message, r.status, r.created_at,
            r.property_id, p.title AS property_title
     FROM reports r LEFT JOIN properties p ON p.id = r.property_id
@@ -263,13 +263,13 @@ router.get("/reports", (req, res) => {
   res.json({ reports });
 });
 
-router.patch("/reports/:id/status", (req, res) => {
+router.patch("/reports/:id/status", async (req, res) => {
   const status = String(req.body.status || "");
   if (!["open", "resolved", "dismissed"].includes(status)) return fail(400, "Unsupported report status.");
-  const report = db.prepare("SELECT id FROM reports WHERE id = ?").get(Number(req.params.id));
+  const report = await db.prepare("SELECT id FROM reports WHERE id = ?").get(Number(req.params.id));
   if (!report) return fail(404, "Report not found.");
-  db.prepare("UPDATE reports SET status = ? WHERE id = ?").run(status, report.id);
-  audit(req, `set status to ${status}`, "report", report.id);
+  await db.prepare("UPDATE reports SET status = ? WHERE id = ?").run(status, report.id);
+  await audit(req, `set status to ${status}`, "report", report.id);
   res.json({ report: { id: report.id, status } });
 });
 
