@@ -98,10 +98,10 @@ function publicProperty(row) {
   };
 }
 
-const userById = { get: (...args) => await db.prepare(`
+const userById = { get: async (...args) => (await db.prepare(`
   SELECT id, name, email, phone, role, status, is_demo, created_at
   FROM users WHERE id = ?
-`).get(...args) };
+`)).get(...args) };
 
 router.post("/auth/register", authLimiter, upload.fields([
   { name: "id_file", maxCount: 1 },
@@ -293,14 +293,14 @@ router.delete("/saved-homes/:propertyId", requireRole("tenant"), async (req, res
 
 router.get("/tenant/overview", requireRole("tenant"), async (req, res) => {
   const saved = await db.prepare("SELECT COUNT(*) AS count FROM saved_homes WHERE user_id = ?").get(req.user.id).count;
-  const inspections = await db.prepare(`
+  const inspections = (await db.prepare(`
     SELECT COUNT(*) AS count FROM inspections
     WHERE tenant_id = ? AND status IN ('pending', 'confirmed') AND visit_date >= CURRENT_DATE::text
-  `).get(req.user.id).count;
-  const paymentsDue = await db.prepare(`
+  `).get(req.user.id)).count;
+  const paymentsDue = (await db.prepare(`
     SELECT COALESCE(SUM(total_amount), 0) AS amount FROM payments
     WHERE tenant_id = ? AND status = 'initialized'
-  `).get(req.user.id).amount;
+  `).get(req.user.id)).amount;
   res.json({ saved_homes: saved, upcoming_inspections: inspections, payments_due: paymentsDue });
 });
 
@@ -346,10 +346,10 @@ router.get("/agent/overview", requireRole("agent"), async (req, res) => {
            SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) AS live
     FROM properties WHERE agent_id = ? AND deleted_at IS NULL
   `).get(req.user.id);
-  const inspections = await db.prepare(`
+  const inspections = (await db.prepare(`
     SELECT COUNT(*) AS count FROM inspections
     WHERE agent_id = ? AND status = 'pending'
-  `).get(req.user.id).count;
+  `).get(req.user.id)).count;
   const commissions = await db.prepare(`
     SELECT COALESCE(SUM(CASE WHEN commission_status = 'held' THEN commission_amount ELSE 0 END), 0) AS held,
            COALESCE(SUM(CASE WHEN commission_status = 'released' THEN commission_amount ELSE 0 END), 0) AS released,
