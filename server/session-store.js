@@ -1,62 +1,42 @@
 "use strict";
 
 const session = require("express-session");
+const { pool } = require("./db");
 
-class SQLiteSessionStore extends session.Store {
-  constructor(db) {
-    super();
-    this.getStatement = db.prepare("SELECT sess FROM sessions WHERE sid = ? AND expires_at > ?");
-    this.setStatement = db.prepare(`
-      INSERT INTO sessions (sid, sess, expires_at) VALUES (?, ?, ?)
-      ON CONFLICT(sid) DO UPDATE SET sess = excluded.sess, expires_at = excluded.expires_at
-    `);
-    this.touchStatement = db.prepare("UPDATE sessions SET expires_at = ? WHERE sid = ?");
-    this.destroyStatement = db.prepare("DELETE FROM sessions WHERE sid = ?");
-    this.pruneStatement = db.prepare("DELETE FROM sessions WHERE expires_at <= ?");
-  }
-
+class PostgresSessionStore extends session.Store {
   get(sid, callback) {
-    try {
-      this.pruneStatement.run(Date.now());
-      const row = this.getStatement.get(sid, Date.now());
-      callback(null, row ? JSON.parse(row.sess) : null);
-    } catch (error) {
-      callback(error);
-    }
+    Promise.resolve().then(async () => {
+      await pool.query("DELETE FROM sessions WHERE expires_at <= $1", [Date.now()]);
+      const result = await pool.query(
+        "SELECT sess FROM sessions WHERE sid = $1 AND expires_at > $2",
+        [sid, Date.now()]
+      );
+      return result.rows[0] ? JSON.parse(result.rows[0].sess) : null;
+    }).then((value) => callback(null, value)).catch(callback);
   }
 
   set(sid, sess, callback) {
-    try {
-      const expiresAt = sess.cookie && sess.cookie.expires
-        ? new Date(sess.cookie.expires).getTime()
-        : Date.now() + (sess.cookie && sess.cookie.maxAge || 86400000);
-      this.setStatement.run(sid, JSON.stringify(sess), expiresAt);
-      if (callback) callback(null);
-    } catch (error) {
-      if (callback) callback(error);
-    }
+    const expiresAt = sess.cookie && sess.cookie.expires
+      ? new Date(sess.cookie.expires).getTime()
+      : Date.now() + (sess.cookie && sess.cookie.maxAge || 86400000);
+    pool.query(`
+      INSERT INTO sessions (sid, sess, expires_at) VALUES ($1, $2, $3)
+      ON CONFLICT (sid) DO UPDATE SET sess = EXCLUDED.sess, expires_at = EXCLUDED.expires_at
+    `, [sid, JSON.stringify(sess), expiresAt]).then(() => callback && callback(null)).catch((error) => callback && callback(error));
   }
 
   touch(sid, sess, callback) {
-    try {
-      const expiresAt = sess.cookie && sess.cookie.expires
-        ? new Date(sess.cookie.expires).getTime()
-        : Date.now() + (sess.cookie && sess.cookie.maxAge || 86400000);
-      this.touchStatement.run(expiresAt, sid);
-      if (callback) callback(null);
-    } catch (error) {
-      if (callback) callback(error);
-    }
+    const expiresAt = sess.cookie && sess.cookie.expires
+      ? new Date(sess.cookie.expires).getTime()
+      : Date.now() + (sess.cookie && sess.cookie.maxAge || 86400000);
+    pool.query("UPDATE sessions SET expires_at = $1 WHERE sid = $2", [expiresAt, sid])
+      .then(() => callback && callback(null)).catch((error) => callback && callback(error));
   }
 
   destroy(sid, callback) {
-    try {
-      this.destroyStatement.run(sid);
-      if (callback) callback(null);
-    } catch (error) {
-      if (callback) callback(error);
-    }
+    pool.query("DELETE FROM sessions WHERE sid = $1", [sid])
+      .then(() => callback && callback(null)).catch((error) => callback && callback(error));
   }
 }
 
-module.exports = SQLiteSessionStore;
+module.exports = PostgresSessionStore;
