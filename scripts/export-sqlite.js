@@ -48,7 +48,8 @@ try {
   };
 
   for (const table of tables) {
-    const rows = db.prepare(`SELECT * FROM "${table}" ORDER BY id`).all();
+    const orderColumn = table === "sessions" ? "sid" : "id";
+    const rows = db.prepare(`SELECT * FROM "${table}" ORDER BY "${orderColumn}"`).all();
     manifest.counts[table] = rows.length;
     manifest.tables[table] = rows;
   }
