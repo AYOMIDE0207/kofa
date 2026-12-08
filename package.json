@@ -9,7 +9,8 @@
     "dev": "node --watch server/app.js",
     "admin:create": "node server/create-admin.js",
     "demo:accounts": "node server/create-demo-accounts.js",
-    "test": "node --test"
+    "test": "node --test",
+    "migration:export": "node scripts/export-sqlite.js"
   },
   "engines": {
     "node": ">=20"
