@@ -147,8 +147,8 @@ function isFailureCode(code) {
 }
 
 test("import defaults to dry-run and requires an explicit apply flag", () => {
-  assert.deepEqual(parseArguments([]), { dryRun: true });
-  assert.deepEqual(parseArguments(["--dry-run"]), { dryRun: true });
+  assert.deepEqual(parseArguments([]), { dryRun: true, production: false });
+  assert.deepEqual(parseArguments(["--dry-run"]), { dryRun: true, production: false });
   assert.deepEqual(parseArguments(["--apply"]), { dryRun: false, production: false });
   assert.deepEqual(parseArguments(["--apply", "--production"]), { dryRun: false, production: true });
   assert.deepEqual(parseArguments(["--dry-run", "--production"]), { dryRun: true, production: true });
