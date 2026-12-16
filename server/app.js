@@ -6,8 +6,10 @@ const path = require("node:path");
 const express = require("express");
 const session = require("express-session");
 const helmet = require("helmet");
-const { db, dataDir } = require("./db");
-const SQLiteSessionStore = require("./session-store");
+const { checkDatabase } = require("./postgres");
+const { verifyBuckets } = require("./storage");
+const { db } = require("./db");
+const PostgresSessionStore = require("./session-store-postgres");
 const { currentUser, requireRole, requireSameOrigin } = require("./middleware");
 const publicRoutes = require("./routes/public");
 const adminRoutes = require("./routes/admin");
@@ -36,7 +38,7 @@ app.use(helmet({
 app.use(express.json({ limit: "100kb" }));
 app.use(express.urlencoded({ extended: false, limit: "100kb" }));
 app.use(session({
-  store: new SQLiteSessionStore(db),
+  store: new PostgresSessionStore(),
   secret: sessionSecret,
   resave: false,
   saveUninitialized: false,
@@ -49,7 +51,9 @@ app.use(session({
 }));
 
 app.get("/api/health", (req, res) => res.json({ status: "ok" }));
-app.get("/api/auth/me", (req, res) => res.json({ user: currentUser(req) }));
+app.get("/api/auth/me", async (req, res, next) => {
+  try { res.json({ user: await currentUser(req) }); } catch (error) { next(error); }
+});
 
 app.use("/api", requireSameOrigin, publicRoutes);
 app.use("/api/admin", requireRole("admin"), adminRoutes);
@@ -81,9 +85,11 @@ app.use((err, req, res, next) => {
 });
 
 if (require.main === module) {
-  app.listen(port, () => {
-    console.log(`Kofa is running at http://localhost:${port}`);
-    console.log(`SQLite database: ${path.join(dataDir, "kofa.sqlite")}`);
+  Promise.all([checkDatabase(), verifyBuckets()]).then(() => {
+    app.listen(port, () => console.log(`Kofa is running at http://localhost:${port}`));
+  }).catch((error) => {
+    console.error("PostgreSQL startup check failed:", error.message);
+    process.exitCode = 1;
   });
 }
 

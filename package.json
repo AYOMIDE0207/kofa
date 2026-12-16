@@ -10,14 +10,16 @@
     "admin:create": "node server/create-admin.js",
     "demo:accounts": "node server/create-demo-accounts.js",
     "test": "node --test",
-    "migration:export": "node scripts/export-sqlite.js"
+    "migration:export": "node scripts/export-sqlite.js",
+    "migration:import": "node scripts/import-sqlite-export.js",
+    "storage:check": "node scripts/check-storage.js"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
     "bcryptjs": "^3.0.2",
-    "better-sqlite3": "^12.2.0",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",
@@ -25,5 +27,8 @@
     "helmet": "^8.1.0",
     "multer": "^2.0.2",
     "pg": "8.16.3"
+  },
+  "devDependencies": {
+    "better-sqlite3": "^12.2.0"
   }
 }

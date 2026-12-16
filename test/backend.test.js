@@ -6,6 +6,26 @@ const os = require("node:os");
 const path = require("node:path");
 const { after, before, test } = require("node:test");
 const bcrypt = require("bcryptjs");
+const { createClient } = require("@supabase/supabase-js");
+require("dotenv").config();
+const { pool } = require("../server/postgres");
+const { removeObjects } = require("../server/storage");
+const storageAuditClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+});
+const testTag = `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+const testEmail = (name) => `${name}-${testTag}@example.test`;
+let fixturePropertyId;
+let testQueue = Promise.resolve();
+function serialTest(name, run) {
+  test(name, async (context) => {
+    const previous = testQueue;
+    let release;
+    testQueue = new Promise((resolve) => { release = resolve; });
+    await previous;
+    try { await run(context); } finally { release(); }
+  });
+}
 
 const testDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "kofa-backend-test-"));
 process.env.KOFA_DATA_DIR = testDataDir;
@@ -17,7 +37,30 @@ let server;
 let baseUrl;
 let tenantCookie;
 
+async function listStorageNames(bucket) {
+  const names = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await storageAuditClient.storage.from(bucket).list("", { limit: 1000, offset });
+    if (error) throw new Error("The test could not inspect its Storage fixture names.");
+    names.push(...data.map((item) => item.name));
+    if (data.length < 1000) return names.sort();
+  }
+}
+
 before(async () => {
+  const landlordHash = await bcrypt.hash("Fixture-password-1", 4);
+  const landlord = await (await (db.prepare(`
+    INSERT INTO users (name, email, phone, password_hash, role, status)
+    VALUES ('Fixture Landlord', ?, 'N/A', ?, 'landlord', 'active')
+  `).run(testEmail("fixture-landlord"), landlordHash)));
+  const property = await (await (db.prepare(`
+    INSERT INTO properties (owner_id, title, type, beds, baths, toilets, description,
+                            amenities, state, area, address, rent, public_price, status)
+    VALUES (?, '2-bedroom flat in Ungwan Boro', 'Flat', 2, 2, 2,
+            'Development test listing.', '["water","parking"]', 'Kaduna',
+            'Ungwan Boro', 'Private address', 1000000, 1100000, 'published')
+  `).run(landlord.lastInsertRowid)));
+  fixturePropertyId = property.lastInsertRowid;
   server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -25,11 +68,33 @@ before(async () => {
 
 after(async () => {
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
-  db.close();
+  const testProperties = await pool.query(`
+    SELECT photos FROM properties
+    WHERE id = $1 OR owner_id IN (SELECT id FROM users WHERE email LIKE $2)
+       OR agent_id IN (SELECT id FROM users WHERE email LIKE $2)
+  `, [fixturePropertyId, `%-${testTag}@example.test`]);
+  const testUsers = await pool.query(`
+    SELECT id_document FROM users WHERE email LIKE $1 AND id_document IS NOT NULL
+  `, [`%-${testTag}@example.test`]);
+  const photos = testProperties.rows.flatMap((row) => {
+    try { return JSON.parse(row.photos || "[]"); } catch { return []; }
+  });
+  const identityDocuments = testUsers.rows.map((row) => row.id_document);
+  assert.equal(await removeObjects("property-photos", photos), true);
+  assert.equal(await removeObjects("agent-ids", identityDocuments), true);
+  await pool.query("DELETE FROM property_deletion_requests WHERE owner_id IN (SELECT id FROM users WHERE email LIKE $1)", [`%-${testTag}@example.test`]);
+  await pool.query("DELETE FROM saved_homes WHERE user_id IN (SELECT id FROM users WHERE email LIKE $1) OR property_id = $2", [`%-${testTag}@example.test`, fixturePropertyId]);
+  await pool.query("DELETE FROM inspections WHERE tenant_id IN (SELECT id FROM users WHERE email LIKE $1) OR property_id = $2", [`%-${testTag}@example.test`, fixturePropertyId]);
+  await pool.query("DELETE FROM reports WHERE reporter_id IN (SELECT id FROM users WHERE email LIKE $1) OR contact LIKE $2", [`%-${testTag}@example.test`, `%${testTag}%`]);
+  await pool.query("DELETE FROM admin_audit WHERE admin_id IN (SELECT id FROM users WHERE email LIKE $1)", [`%-${testTag}@example.test`]);
+  await pool.query("DELETE FROM sessions WHERE (sess::jsonb->>'userId') IN (SELECT id::text FROM users WHERE email LIKE $1)", [`%-${testTag}@example.test`]);
+  await pool.query("DELETE FROM properties WHERE id = $1 OR owner_id IN (SELECT id FROM users WHERE email LIKE $2) OR agent_id IN (SELECT id FROM users WHERE email LIKE $2)", [fixturePropertyId, `%-${testTag}@example.test`]);
+  await pool.query("DELETE FROM users WHERE email LIKE $1", [`%-${testTag}@example.test`]);
+  await pool.end();
   fs.rmSync(testDataDir, { recursive: true, force: true });
 });
 
-test("public listings are served from SQLite", async () => {
+serialTest("public listings are served from PostgreSQL", async () => {
   const response = await fetch(`${baseUrl}/api/listings`);
   assert.equal(response.status, 200);
   const body = await response.json();
@@ -41,14 +106,14 @@ test("public listings are served from SQLite", async () => {
   assert.equal((await filtered.json()).listings.length, 1);
 });
 
-test("login page does not expose quick access links", async () => {
+serialTest("login page does not expose quick access links", async () => {
   const response = await fetch(`${baseUrl}/login.html`);
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.doesNotMatch(html, /Quick access|quick-links|tenant\/index\.html|landlord\/index\.html|agent\/index\.html/);
 });
 
-test("sign-in and sign-up provide accessible password visibility toggles", async () => {
+serialTest("sign-in and sign-up provide accessible password visibility toggles", async () => {
   for (const page of ["login.html", "register.html"]) {
     const response = await fetch(`${baseUrl}/${page}`);
     assert.equal(response.status, 200);
@@ -58,7 +123,7 @@ test("sign-in and sign-up provide accessible password visibility toggles", async
   }
 });
 
-test("agent profile pages contain no static demo details", async () => {
+serialTest("agent profile pages contain no static demo details", async () => {
   const response = await fetch(`${baseUrl}/agent.html`);
   assert.equal(response.status, 200);
   const html = await response.text();
@@ -70,7 +135,7 @@ test("agent profile pages contain no static demo details", async () => {
   assert.doesNotMatch(html, /Abubakar Sadiq|AGT 0412|3-bedroom duplex in Barnawa/);
 });
 
-test("admin HTML and APIs are isolated from anonymous visitors", async () => {
+serialTest("admin HTML and APIs are isolated from anonymous visitors", async () => {
   const page = await fetch(`${baseUrl}/admin/index.html`, { redirect: "manual" });
   assert.equal(page.status, 302);
   assert.equal(page.headers.get("location"), "/login.html");
@@ -84,13 +149,13 @@ test("admin HTML and APIs are isolated from anonymous visitors", async () => {
   assert.equal(sourceResponse.status, 404);
 });
 
-test("registration creates a session but cannot grant admin access", async () => {
+serialTest("registration creates a session but cannot grant admin access", async () => {
   const response = await fetch(`${baseUrl}/api/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       name: "Test Tenant",
-      email: "tenant@example.test",
+      email: testEmail("tenant"),
       phone: "08030000001",
       password: "A-strong-test-password",
       role: "tenant",
@@ -120,8 +185,8 @@ test("registration creates a session but cannot grant admin access", async () =>
   });
   assert.equal(paymentInitialization.status, 503);
   assert.match((await paymentInitialization.json()).error, /Payments are coming soon/);
-  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM payments WHERE tenant_id = ?")
-    .get(body.user.id).count, 0);
+  assert.equal((await (db.prepare("SELECT COUNT(*) AS count FROM payments WHERE tenant_id = ?")
+    .get(body.user.id))).count, 0);
 
   const paymentVerification = await fetch(`${baseUrl}/api/payments/verify?reference=test-reference`, {
     headers: { Cookie: tenantCookie }
@@ -133,7 +198,7 @@ test("registration creates a session but cannot grant admin access", async () =>
   });
   assert.deepEqual((await emptySavedHomes.json()).listings, []);
 
-  const saveResponse = await fetch(`${baseUrl}/api/saved-homes/1`, {
+  const saveResponse = await fetch(`${baseUrl}/api/saved-homes/${fixturePropertyId}`, {
     method: "PUT",
     headers: { Cookie: tenantCookie }
   });
@@ -147,7 +212,7 @@ test("registration creates a session but cannot grant admin access", async () =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       name: "Second Test Tenant",
-      email: "tenant-two@example.test",
+      email: testEmail("tenant-two"),
       phone: "08030000004",
       password: "A-strong-test-password",
       role: "tenant",
@@ -156,11 +221,18 @@ test("registration creates a session but cannot grant admin access", async () =>
   });
   assert.equal(secondTenantResponse.status, 201);
   const secondTenantCookie = secondTenantResponse.headers.get("set-cookie").split(";")[0];
+  const secondTenantBody = await secondTenantResponse.clone().json();
+  const secondSessions = await pool.query("SELECT sess FROM public.sessions WHERE expires_at > $1", [Date.now()]);
+  const secondSessionExists = secondSessions.rows.some((row) =>
+    JSON.parse(row.sess).userId === secondTenantBody.user.id);
+  assert.ok(secondSessionExists, "Registration did not persist the user's session in PostgreSQL.");
   const secondTenantSavedHomes = await fetch(`${baseUrl}/api/saved-homes`, {
     headers: { Cookie: secondTenantCookie }
   });
-  assert.deepEqual((await secondTenantSavedHomes.json()).listings, []);
-  const removeSavedHome = await fetch(`${baseUrl}/api/saved-homes/1`, {
+  const secondTenantSavedHomesBody = await secondTenantSavedHomes.json();
+  assert.equal(secondTenantSavedHomes.status, 200, JSON.stringify(secondTenantSavedHomesBody));
+  assert.deepEqual(secondTenantSavedHomesBody.listings, []);
+  const removeSavedHome = await fetch(`${baseUrl}/api/saved-homes/${fixturePropertyId}`, {
     method: "DELETE",
     headers: { Cookie: tenantCookie }
   });
@@ -177,7 +249,7 @@ test("registration creates a session but cannot grant admin access", async () =>
       "X-Forwarded-Proto": "https"
     },
     body: JSON.stringify({
-      login: "tenant@example.test",
+      login: testEmail("tenant"),
       password: "A-strong-test-password"
     })
   });
@@ -219,7 +291,7 @@ test("registration creates a session but cannot grant admin access", async () =>
     method: "POST",
     headers: { Cookie: tenantCookie, "Content-Type": "application/json" },
     body: JSON.stringify({
-      property_id: 1,
+      property_id: fixturePropertyId,
       date: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
       time: "10:30"
     })
@@ -230,7 +302,7 @@ test("registration creates a session but cannot grant admin access", async () =>
     method: "POST",
     headers: { Cookie: tenantCookie, "Content-Type": "application/json" },
     body: JSON.stringify({
-      property_id: 1,
+      property_id: fixturePropertyId,
       date: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
       time: "Morning"
     })
@@ -238,25 +310,31 @@ test("registration creates a session but cannot grant admin access", async () =>
   assert.equal(invalidTimeResponse.status, 400);
 });
 
-test("an active admin can open the separate workspace and admin API", async () => {
+serialTest("an active admin can open the separate workspace and admin API", async () => {
   const hash = await bcrypt.hash("Another-strong-test-password", 4);
-  db.prepare(`
+  (await (db.prepare(`
     INSERT INTO users (name, email, phone, password_hash, role, status)
-    VALUES ('Test Admin', 'admin@example.test', 'N/A', ?, 'admin', 'active')
-  `).run(hash);
+    VALUES ('Test Admin', '${testEmail("admin")}', 'N/A', ?, 'admin', 'active')
+  `).run(hash)));
   const login = await fetch(`${baseUrl}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ login: "admin@example.test", password: "Another-strong-test-password" })
+    body: JSON.stringify({ login: testEmail("admin"), password: "Another-strong-test-password" })
   });
   assert.equal(login.status, 200);
   const cookie = login.headers.get("set-cookie").split(";")[0];
+  const loginBody = await login.json();
+  const storedSessions = await pool.query("SELECT sess FROM public.sessions WHERE expires_at > $1", [Date.now()]);
+  assert.ok(storedSessions.rows.some((row) => JSON.parse(row.sess).userId === loginBody.user.id),
+    "Admin login did not save its user id in the PostgreSQL session store.");
+  const sessionCheck = await fetch(`${baseUrl}/api/auth/me`, { headers: { Cookie: cookie } });
+  assert.equal((await sessionCheck.json()).user.role, "admin", "PostgreSQL-backed admin session was not restored.");
 
   const page = await fetch(`${baseUrl}/admin/index.html`, {
     headers: { Cookie: cookie },
     redirect: "manual"
   });
-  assert.equal(page.status, 200);
+  assert.equal(page.status, 200, `Admin workspace returned ${page.status} (${page.headers.get("location") || "no redirect"}).`);
 
   const overview = await fetch(`${baseUrl}/api/admin/overview`, { headers: { Cookie: cookie } });
   assert.equal(overview.status, 200);
@@ -274,7 +352,7 @@ test("an active admin can open the separate workspace and admin API", async () =
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       name: "Dashboard Signup",
-      email: "dashboard-signup@example.test",
+      email: testEmail("dashboard-signup"),
       phone: "08030000007",
       password: "A-strong-test-password",
       role: "tenant",
@@ -283,16 +361,34 @@ test("an active admin can open the separate workspace and admin API", async () =
   });
   assert.equal(newUser.status, 201);
 
-  db.prepare(`
-    INSERT INTO users (name, email, phone, password_hash, role, status, property_state)
-    VALUES ('Pending Agent', 'pending-agent@example.test', '08030000008', ?, 'agent', 'pending', 'Kaduna')
-  `).run(hash);
-  db.prepare(`
+  const identityImage = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII=",
+    "base64"
+  );
+  const agentRegistration = new FormData();
+  Object.entries({
+    name: "Pending Agent",
+    email: testEmail("pending-agent"),
+    phone: "08030000008",
+    password: "A-strong-test-password",
+    role: "agent",
+    terms: "on",
+    property_state: "Kaduna",
+    id_type: "National ID"
+  }).forEach(([key, value]) => agentRegistration.set(key, value));
+  agentRegistration.append("id_file", new Blob([identityImage], { type: "image/png" }), "agent-id.png");
+  const agentRegistrationResponse = await fetch(`${baseUrl}/api/auth/register`, {
+    method: "POST",
+    headers: { "X-Forwarded-For": "198.51.100.41" },
+    body: agentRegistration
+  });
+  assert.equal(agentRegistrationResponse.status, 201);
+  (await (db.prepare(`
     INSERT INTO reports (name, contact, message)
-    VALUES ('Test Reporter', 'reporter@example.test', 'The property details need review.')
-  `).run();
-  const pendingAgentId = db.prepare("SELECT id FROM users WHERE email = ?")
-    .get("pending-agent@example.test").id;
+    VALUES ('Test Reporter', '${testEmail("reporter")}', 'The property details need review.')
+  `).run()));
+  const pendingAgentId = (await (db.prepare("SELECT id FROM users WHERE email = ?")
+    .get(testEmail("pending-agent")))).id;
   assert.equal((await fetch(`${baseUrl}/api/agents/${pendingAgentId}`)).status, 404);
 
   const updatedOverview = await fetch(`${baseUrl}/api/admin/overview`, { headers: { Cookie: cookie } });
@@ -323,17 +419,24 @@ test("an active admin can open the separate workspace and admin API", async () =
   })).text();
   assert.doesNotMatch(complaintsHtml, /C-1042|C-1041|C-1040|Photos do not match the house/);
 
-  const idDirectory = path.join(testDataDir, "agent-ids");
-  fs.mkdirSync(idDirectory, { recursive: true });
-  fs.writeFileSync(path.join(idDirectory, "pending-agent-id.png"), Buffer.from("test image"));
-  db.prepare("UPDATE users SET id_document = ? WHERE id = ?")
-    .run("pending-agent-id.png", pendingAgentId);
+  assert.match((await (db.prepare("SELECT id_document FROM users WHERE id = ?")
+    .get(pendingAgentId))).id_document, /^[0-9a-f-]{36}\.png$/i);
+  const tenantIdDocument = await fetch(`${baseUrl}/api/admin/users/${pendingAgentId}/id-document`, {
+    headers: { Cookie: tenantCookie }
+  });
+  assert.equal(tenantIdDocument.status, 403);
   const idDocument = await fetch(`${baseUrl}/api/admin/users/${pendingAgentId}/id-document`, {
     headers: { Cookie: cookie }
   });
   assert.equal(idDocument.status, 200);
   assert.match(idDocument.headers.get("content-disposition"), /^inline;/);
   assert.equal(idDocument.headers.get("content-type"), "image/png");
+  const storedIdentityFilename = (await (db.prepare("SELECT id_document FROM users WHERE id = ?")
+    .get(pendingAgentId))).id_document;
+  assert.equal(await removeObjects("agent-ids", [storedIdentityFilename]), true);
+  assert.equal((await fetch(`${baseUrl}/api/admin/users/${pendingAgentId}/id-document`, {
+    headers: { Cookie: cookie }
+  })).status, 404, "Removed private identity documents must no longer be served.");
 
   const approval = await fetch(`${baseUrl}/api/admin/users/${pendingAgentId}/status`, {
     method: "PATCH",
@@ -345,10 +448,10 @@ test("an active admin can open the separate workspace and admin API", async () =
   const reviewedData = await reviewedOverview.json();
   assert.equal(reviewedData.agents_pending, 0);
   assert.deepEqual(reviewedData.pending_agent_preview, []);
-  db.prepare(`
+  (await (db.prepare(`
     INSERT INTO properties (agent_id, title, type, state, area, address, rent, status)
     VALUES (?, 'Completed rental', 'Flat', 'Kaduna', 'Test area', 'Test address', 900000, 'rented')
-  `).run(pendingAgentId);
+  `).run(pendingAgentId)));
   const profileResponse = await fetch(`${baseUrl}/api/agents/${pendingAgentId}`);
   assert.equal(profileResponse.status, 200);
   const profile = await profileResponse.json();
@@ -357,8 +460,8 @@ test("an active admin can open the separate workspace and admin API", async () =
   assert.equal(profile.agent.rented_homes, 1);
   assert.deepEqual(profile.listings, []);
 
-  const reviewedPropertyId = db.prepare("SELECT id FROM properties WHERE title = 'Completed rental'")
-    .get().id;
+  const reviewedPropertyId = (await (db.prepare("SELECT id FROM properties WHERE title = 'Completed rental'")
+    .get())).id;
   const propertyDetail = await fetch(`${baseUrl}/api/admin/properties/${reviewedPropertyId}`, {
     headers: { Cookie: cookie }
   });
@@ -366,27 +469,33 @@ test("an active admin can open the separate workspace and admin API", async () =
   assert.equal((await propertyDetail.json()).property.title, "Completed rental");
 });
 
-test("landlord upload, agent publishing, and tenant inspection persist", async () => {
+serialTest("landlord upload, agent publishing, and tenant inspection persist", async () => {
   const hash = await bcrypt.hash("Another-strong-test-password", 4);
-  db.prepare(`
+  (await (db.prepare(`
     INSERT INTO users (name, email, phone, password_hash, role, status)
-    VALUES ('Test Landlord', 'landlord@example.test', '08030000002', ?, 'landlord', 'active'),
-           ('Test Agent', 'agent@example.test', '08030000003', ?, 'agent', 'active'),
-           ('Other Landlord', 'landlord-two@example.test', '08030000005', ?, 'landlord', 'active'),
-           ('Other Agent', 'agent-two@example.test', '08030000006', ?, 'agent', 'active')
-  `).run(hash, hash, hash, hash);
+    VALUES ('Test Landlord', '${testEmail("landlord")}', '08030000002', ?, 'landlord', 'active'),
+           ('Test Agent', '${testEmail("agent")}', '08030000003', ?, 'agent', 'active'),
+           ('Other Landlord', '${testEmail("landlord-two")}', '08030000005', ?, 'landlord', 'active'),
+           ('Other Agent', '${testEmail("agent-two")}', '08030000006', ?, 'agent', 'active')
+  `).run(hash, hash, hash, hash)));
 
+  let loginIp = 50;
   async function login(email) {
+    loginIp += 1;
     const response = await fetch(`${baseUrl}/api/auth/login`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Forwarded-For": `198.51.100.${loginIp}`
+      },
       body: JSON.stringify({ login: email, password: "Another-strong-test-password" })
     });
     assert.equal(response.status, 200);
+    assert.ok((await response.json()).user);
     return response.headers.get("set-cookie").split(";")[0];
   }
 
-  const landlordCookie = await login("landlord@example.test");
+  const landlordCookie = await login(testEmail("landlord"));
   const landlordOverview = await fetch(`${baseUrl}/api/landlord/overview`, {
     headers: { Cookie: landlordCookie }
   });
@@ -418,6 +527,60 @@ test("landlord upload, agent publishing, and tenant inspection persist", async (
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII=",
     "base64"
   );
+  const storedPhotosBeforeFailedInsert = await listStorageNames("property-photos");
+  const originalPrepare = db.prepare;
+  db.prepare = function (sql) {
+    if (/^\s*INSERT INTO properties\b/i.test(sql)) {
+      return { run: async () => { throw new Error("Intentionally failed property insert for cleanup test."); } };
+    }
+    return originalPrepare.call(this, sql);
+  };
+  const failedInsertForm = new FormData();
+  Object.entries({
+    title: "Storage cleanup verification",
+    type: "Flat",
+    beds: "1",
+    baths: "1",
+    toilets: "1",
+    state: "Kaduna",
+    area: "Test area",
+    rent: "500000"
+  }).forEach(([key, value]) => failedInsertForm.set(key, value));
+  failedInsertForm.append("photos", new Blob([testPhoto], { type: "image/png" }), "cleanup.png");
+  let failedInsertResponse;
+  const originalConsoleError = console.error;
+  console.error = () => {};
+  try {
+    failedInsertResponse = await fetch(`${baseUrl}/api/properties`, {
+      method: "POST",
+      headers: { Cookie: landlordCookie },
+      body: failedInsertForm
+    });
+  } finally {
+    console.error = originalConsoleError;
+    db.prepare = originalPrepare;
+  }
+  assert.equal(failedInsertResponse.status, 500);
+  assert.deepEqual(await listStorageNames("property-photos"), storedPhotosBeforeFailedInsert,
+    "A property insert failure must remove its newly uploaded photo objects.");
+  const invalidUploadForm = new FormData();
+  Object.entries({
+    title: "Rejected invalid photo",
+    type: "Flat",
+    beds: "1",
+    baths: "1",
+    toilets: "1",
+    state: "Kaduna",
+    area: "Test area",
+    rent: "500000"
+  }).forEach(([key, value]) => invalidUploadForm.set(key, value));
+  invalidUploadForm.append("photos", new Blob(["not an image"], { type: "image/png" }), "fake.png");
+  const invalidUpload = await fetch(`${baseUrl}/api/properties`, {
+    method: "POST",
+    headers: { Cookie: landlordCookie },
+    body: invalidUploadForm
+  });
+  assert.equal(invalidUpload.status, 400, "Image uploads must be validated from their contents.");
   uploadForm.append("photos", new Blob([testPhoto], { type: "image/png" }), "test-home.png");
   const upload = await fetch(`${baseUrl}/api/properties`, {
     method: "POST",
@@ -432,6 +595,8 @@ test("landlord upload, agent publishing, and tenant inspection persist", async (
   const landlordManageData = (await landlordManageProperty.json()).property;
   assert.equal(landlordManageData.photos.length, 1);
   assert.match(landlordManageData.photos[0], /^\/api\/media\//);
+  assert.equal((await fetch(`${baseUrl}${landlordManageData.photos[0]}`)).status, 404,
+    "Unpublished property photos must stay behind the existing access check.");
   const directDeleteUpload = await fetch(`${baseUrl}/api/properties`, {
     method: "POST",
     headers: { Cookie: landlordCookie, "Content-Type": "application/json" },
@@ -468,7 +633,7 @@ test("landlord upload, agent publishing, and tenant inspection persist", async (
     headers: { Cookie: landlordCookie }
   });
   assert.equal((await landlordProperty.json()).property.title, "Test flat in Kaduna");
-  const otherLandlordCookie = await login("landlord-two@example.test");
+  const otherLandlordCookie = await login(testEmail("landlord-two"));
   const otherLandlordProperties = await fetch(`${baseUrl}/api/landlord/properties`, {
     headers: { Cookie: otherLandlordCookie }
   });
@@ -477,8 +642,11 @@ test("landlord upload, agent publishing, and tenant inspection persist", async (
     headers: { Cookie: otherLandlordCookie }
   });
   assert.equal(otherLandlordProperty.status, 404);
+  assert.equal((await fetch(`${baseUrl}${landlordManageData.photos[0]}`, {
+    headers: { Cookie: otherLandlordCookie }
+  })).status, 404, "A different landlord cannot retrieve another owner's private photo.");
 
-  const agentCookie = await login("agent@example.test");
+  const agentCookie = await login(testEmail("agent"));
   const poolAfterDelete = await fetch(`${baseUrl}/api/agent/pool`, {
     headers: { Cookie: agentCookie }
   });
@@ -514,7 +682,7 @@ test("landlord upload, agent publishing, and tenant inspection persist", async (
     headers: { Cookie: agentCookie }
   });
   assert.equal((await agentOverviewAfterPublish.json()).live_listings, 1);
-  const agentId = db.prepare("SELECT id FROM users WHERE email = ?").get("agent@example.test").id;
+  const agentId = (await (db.prepare("SELECT id FROM users WHERE email = ?").get(testEmail("agent")))).id;
   const agentProfileResponse = await fetch(`${baseUrl}/api/agents/${agentId}`);
   assert.equal(agentProfileResponse.status, 200);
   const agentProfile = await agentProfileResponse.json();
@@ -572,11 +740,11 @@ test("landlord upload, agent publishing, and tenant inspection persist", async (
   );
   assert.equal(unauthorizedDeletionRequests.status, 403);
   const reviewerHash = await bcrypt.hash("Another-strong-test-password", 4);
-  db.prepare(`
+  (await (db.prepare(`
     INSERT INTO users (name, email, phone, password_hash, role, status)
-    VALUES ('Deletion Reviewer', 'reviewer@example.test', 'N/A', ?, 'admin', 'active')
-  `).run(reviewerHash);
-  const reviewerCookie = await login("reviewer@example.test");
+    VALUES ('Deletion Reviewer', '${testEmail("reviewer")}', 'N/A', ?, 'admin', 'active')
+  `).run(reviewerHash)));
+  const reviewerCookie = await login(testEmail("reviewer"));
   const forbiddenAdminQueue = await fetch(`${baseUrl}/api/admin/property-deletion-requests`, {
     headers: { Cookie: agentCookie }
   });
@@ -665,7 +833,7 @@ test("landlord upload, agent publishing, and tenant inspection persist", async (
   });
   assert.equal((await rejectedProperty.json()).property.deletion_request.admin_response,
     "Rejected. The listing can remain active.");
-  const otherAgentCookie = await login("agent-two@example.test");
+  const otherAgentCookie = await login(testEmail("agent-two"));
   const otherAgentProperties = await fetch(`${baseUrl}/api/agent/properties`, {
     headers: { Cookie: otherAgentCookie }
   });

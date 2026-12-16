@@ -1,6 +1,11 @@
 "use strict";
 
-const { Pool } = require("pg");
+const { Pool, types } = require("pg");
+
+// Keep PostgreSQL BIGINT and NUMERIC values consistent with the JavaScript
+// numeric IDs and amounts used by the existing API.
+types.setTypeParser(20, (value) => Number(value));
+types.setTypeParser(1700, (value) => Number(value));
 
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is required for the PostgreSQL backend.");
@@ -8,9 +13,10 @@ if (!process.env.DATABASE_URL) {
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  // Supabase requires TLS. The pooler certificate is validated by the platform
-  // endpoint; credentials remain in the connection string environment variable.
-  ssl: { rejectUnauthorized: false },
+  // Use TLS for hosted databases, but not for the local Supabase stack.
+  ssl: /^(localhost|127\.0\.0\.1)$/.test(new URL(process.env.DATABASE_URL).hostname)
+    ? false
+    : { rejectUnauthorized: false },
   max: Number(process.env.PG_POOL_MAX || 5),
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000,
