@@ -149,9 +149,12 @@ function isFailureCode(code) {
 test("import defaults to dry-run and requires an explicit apply flag", () => {
   assert.deepEqual(parseArguments([]), { dryRun: true });
   assert.deepEqual(parseArguments(["--dry-run"]), { dryRun: true });
-  assert.deepEqual(parseArguments(["--apply"]), { dryRun: false });
+  assert.deepEqual(parseArguments(["--apply"]), { dryRun: false, production: false });
+  assert.deepEqual(parseArguments(["--apply", "--production"]), { dryRun: false, production: true });
+  assert.deepEqual(parseArguments(["--dry-run", "--production"]), { dryRun: true, production: true });
   assert.throws(() => parseArguments(["--apply", "--dry-run"]), isFailureCode("ARGUMENTS"));
   assert.throws(() => parseArguments(["--allow-nonempty"]), isFailureCode("ARGUMENTS"));
+  assert.throws(() => parseArguments(["--production", "--unknown"]), isFailureCode("ARGUMENTS"));
 });
 
 test("both target URLs must identify kofa-development", () => {
@@ -164,6 +167,25 @@ test("both target URLs must identify kofa-development", () => {
     ...developmentEnv,
     DATABASE_URL: "postgresql://postgres@db.another-project.supabase.co/postgres"
   }), isFailureCode("TARGET"));
+});
+
+
+test("production mode accepts only the exact KOFA production database and Storage project", () => {
+  const productionEnv = {
+    DATABASE_URL: "postgresql://postgres.nsooeygalmujrmpsohaq:test-password@aws-0-eu-west-1.pooler.supabase.com:5432/postgres",
+    SUPABASE_URL: "https://nsooeygalmujrmpsohaq.supabase.co"
+  };
+  const { assertTargetProject } = require("../scripts/import-sqlite-export");
+  assert.equal(assertTargetProject(productionEnv, true), true);
+  assert.throws(() => assertTargetProject(developmentEnv, true), isFailureCode("TARGET"));
+  assert.throws(() => assertTargetProject({
+    ...productionEnv,
+    SUPABASE_URL: "https://another-project.supabase.co"
+  }, true), isFailureCode("TARGET"));
+  assert.throws(() => assertTargetProject({
+    ...productionEnv,
+    DATABASE_URL: "postgresql://postgres:test@db.another-project.supabase.co/postgres"
+  }, true), isFailureCode("TARGET"));
 });
 
 test("project mismatch aborts before reading the export or contacting database and Storage", async () => {
