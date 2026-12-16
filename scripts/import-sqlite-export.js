@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const DEVELOPMENT_PROJECT_REF = "wezczlhhzcvthbdyxmwc";
+const PRODUCTION_PROJECT_REF = "nsooeygalmujrmpsohaq";
 const EXPORT_FORMAT = "kofa-sqlite-export-v1";
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const IDENTITY_BUCKET = "agent-ids";
@@ -46,17 +47,18 @@ function failure(code, message, options) {
 }
 
 function parseArguments(argv) {
-  const allowed = new Set(["--apply", "--dry-run"]);
+  const allowed = new Set(["--apply", "--dry-run", "--production"]);
   for (const arg of argv) {
     if (!allowed.has(arg)) throw failure("ARGUMENTS", "Unsupported importer option.");
   }
   if (argv.includes("--apply") && argv.includes("--dry-run")) {
     throw failure("ARGUMENTS", "Choose either --apply or --dry-run, not both.");
   }
-  return { dryRun: !argv.includes("--apply") };
+  return { dryRun: !argv.includes("--apply"), production: argv.includes("--production") };
 }
 
-function assertDevelopmentProject(config, expectedRef = DEVELOPMENT_PROJECT_REF) {
+function assertTargetProject(config, production = false) {
+  const expectedRef = production ? PRODUCTION_PROJECT_REF : DEVELOPMENT_PROJECT_REF;
   const databaseUrl = config.databaseUrl || config.DATABASE_URL;
   const supabaseUrl = config.supabaseUrl || config.SUPABASE_URL;
   let database;
@@ -74,9 +76,9 @@ function assertDevelopmentProject(config, expectedRef = DEVELOPMENT_PROJECT_REF)
     throw failure("TARGET", "Invalid database credentials.");
   }
 
-  const localDatabase = ["127.0.0.1", "localhost"].includes(database.hostname) &&
+  const localDatabase = !production && ["127.0.0.1", "localhost"].includes(database.hostname) &&
     database.port === "54322";
-  const localStorage = supabase.protocol === "http:" &&
+  const localStorage = !production && supabase.protocol === "http:" &&
     ["127.0.0.1", "localhost"].includes(supabase.hostname) &&
     supabase.port === "54321";
 
@@ -88,9 +90,16 @@ function assertDevelopmentProject(config, expectedRef = DEVELOPMENT_PROJECT_REF)
 
   if (!dbProtocolOk || !((localDatabase && localStorage) ||
       ((directDatabase || pooledDatabase) && hostedStorage))) {
-    throw failure("TARGET", "Import stopped: target must be local Supabase or kofa-development.");
+    throw failure("TARGET", production
+      ? "Production import stopped: both database and Supabase URLs must identify the approved KOFA production project."
+      : "Import stopped: target must be local Supabase or kofa-development.");
   }
   return true;
+}
+
+// Backwards-compatible export for the existing development-only tests and scripts.
+function assertDevelopmentProject(config) {
+  return assertTargetProject(config, false);
 }
 
 function detectMime(buffer) {
@@ -332,7 +341,7 @@ async function cleanupUploaded(storage, uploaded) {
 
 async function runImporter({ exportDir, argv = [], env = process.env, db, storage }) {
   const mode = parseArguments(argv);
-  assertDevelopmentProject({ databaseUrl: env.DATABASE_URL, supabaseUrl: env.SUPABASE_URL });
+  assertTargetProject({ databaseUrl: env.DATABASE_URL, supabaseUrl: env.SUPABASE_URL }, mode.production);
   const bundle = readExport(exportDir);
   const target = await db.inspectTarget();
   assertTargetCanImport(target, bundle.fingerprint);
@@ -509,20 +518,21 @@ function createStorageAdapter(client) {
 async function main(argv = process.argv.slice(2)) {
   require("dotenv").config();
   const mode = parseArguments(argv);
-  assertDevelopmentProject({ databaseUrl: process.env.DATABASE_URL, supabaseUrl: process.env.SUPABASE_URL });
-  if (!process.env.SUPABASE_SECRET_KEY) throw failure("CONFIG", "SUPABASE_SECRET_KEY is required for server-side Storage.");
+  assertTargetProject({ databaseUrl: process.env.DATABASE_URL, supabaseUrl: process.env.SUPABASE_URL }, mode.production);
+  const storageSecret = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!storageSecret) throw failure("CONFIG", "A Supabase server-side secret key is required for Storage.");
   const exportDir = path.resolve(__dirname, "..", "..", "kofa-export");
   const { Pool } = require("pg");
   const { createClient } = require("@supabase/supabase-js");
   const localDb = ["127.0.0.1", "localhost"].includes(new URL(process.env.DATABASE_URL).hostname);
   const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: localDb ? false : { rejectUnauthorized: false }, max: 1, connectionTimeoutMillis: 10000 });
-  const storageClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, {
+  const storageClient = createClient(process.env.SUPABASE_URL, storageSecret, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
   });
   try {
     const result = await runImporter({
       exportDir,
-      argv: mode.dryRun ? ["--dry-run"] : ["--apply"],
+      argv: [...(mode.dryRun ? ["--dry-run"] : ["--apply"]), ...(mode.production ? ["--production"] : [])],
       env: process.env,
       db: createPostgresAdapter(pool),
       storage: createStorageAdapter(storageClient)
@@ -552,10 +562,12 @@ if (require.main === module) {
 
 module.exports = {
   DEVELOPMENT_PROJECT_REF,
+  PRODUCTION_PROJECT_REF,
   EXPORT_FORMAT,
   IMPORT_ORDER,
   ImportFailure,
   assertDevelopmentProject,
+  assertTargetProject,
   assertTargetCanImport,
   detectMime,
   parseArguments,
