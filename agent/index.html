@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Sans:wght@400..700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../css/style.css" />
@@ -166,22 +166,22 @@
               <use href="#i-dash" />
             </svg>
             Overview</a
-          ><a href="pool.html"
+          ><a href="pool.html" data-agent-workspace-only hidden
             ><svg class="i" aria-hidden="true" focusable="false">
               <use href="#i-inbox" />
             </svg>
             Property pool</a
-          ><a href="my-listings.html"
+          ><a href="my-listings.html" data-agent-workspace-only hidden
             ><svg class="i" aria-hidden="true" focusable="false">
               <use href="#i-tag" />
             </svg>
             My listings</a
-          ><a href="inspections.html"
+          ><a href="inspections.html" data-agent-workspace-only hidden
             ><svg class="i" aria-hidden="true" focusable="false">
               <use href="#i-calendar" />
             </svg>
-            Inspections<span class="badge">2</span></a
-          ><a href="commissions.html"
+            Inspections<span class="badge" data-agent-inspection-badge aria-label="Pending inspection requests" hidden></span></a
+          ><a href="commissions.html" data-agent-workspace-only hidden
             ><svg class="i" aria-hidden="true" focusable="false">
               <use href="#i-wallet" />
             </svg>
@@ -204,45 +204,64 @@
         </div>
       </aside>
       <main class="app-main" id="main">
+        <div class="agent-verification-banner" data-agent-verification-banner hidden role="status" aria-live="polite">
+          <span class="chip chip-amber" data-agent-verification-badge>Unverified</span>
+          <div class="agent-verification-marquee" aria-hidden="true">
+            <div class="agent-verification-track">
+              <span class="agent-verification-copy" data-agent-verification-copy></span>
+              <span class="agent-verification-copy" data-agent-verification-copy></span>
+            </div>
+          </div>
+          <a class="btn btn-plate" href="settings.html#verification" data-agent-verification-link>Upload identity</a>
+        </div>
+        <div class="workspace-overview">
         <div class="page-head">
           <div>
             <h1>Hello, Abubakar</h1>
-            <p>Your listings, requests and commission.</p>
+            <p data-agent-overview-intro>Your listings, requests and commission.</p>
           </div>
           <div class="actions">
             <a class="btn btn-ghost" href="../agent.html" data-agent-public-profile hidden>View public profile</a>
-            <a class="btn btn-plate" href="pool.html"
-              ><svg class="i" aria-hidden="true" focusable="false">
-                <use href="#i-inbox" />
-              </svg>
-              Browse the pool</a
-            >
           </div>
         </div>
-        <div class="stats" data-demo-only>
+        <section class="workspace-banner workspace-banner-agent">
+          <div class="workspace-banner-copy">
+            <span class="workspace-kicker">Agent workspace</span>
+            <h2 data-agent-workspace-heading>Great homes. Better follow-through.</h2>
+            <p data-agent-workspace-copy>Explore the live property pool, stay on top of tenant requests and track your commissions.</p>
+            <a class="btn btn-plate" href="pool.html" data-agent-workspace-only hidden>Browse the property pool</a>
+          </div>
+          <div class="workspace-banner-photo photo p3" role="img" aria-label="Contemporary residential property"></div>
+        </section>
+        <div class="stats" data-demo-only data-agent-workspace-only hidden>
           <div class="stat">
+            <span class="stat-icon tone-blue"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-tag" /></svg></span>
             <span class="l">Live listings</span><span class="v">6</span>
           </div>
           <div class="stat">
-            <span class="l">New inspection requests</span
+            <span class="stat-icon tone-violet"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-calendar" /></svg></span>
+            <span class="l">Pending inspection requests</span
             ><span class="v">2</span><span class="n">Reply within a day</span>
           </div>
           <div class="stat">
+            <span class="stat-icon tone-amber"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-wallet" /></svg></span>
             <span class="l">Commission held</span><span class="v">₦300,000</span
             ><span class="n">1 rental</span>
           </div>
           <div class="stat">
+            <span class="stat-icon tone-green"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check" /></svg></span>
             <span class="l">Commission released</span
             ><span class="v">₦65,000</span><span class="n">This year</span>
           </div>
         </div>
-        <div class="stats" data-user-only hidden>
-          <div class="stat"><span class="l">Live listings</span><span class="v" data-agent-listing-count>0</span></div>
-          <div class="stat"><span class="l">New inspection requests</span><span class="v" data-agent-inspection-count>0</span></div>
-          <div class="stat"><span class="l">Commission held</span><span class="v" data-agent-held-commission>₦0</span></div>
-          <div class="stat"><span class="l">Commission released</span><span class="v" data-agent-released-commission>₦0</span></div>
+        <div class="stats" data-user-only data-agent-workspace-only hidden>
+          <div class="stat"><span class="stat-icon tone-blue"><svg class="i" aria-hidden="true"><use href="#i-tag" /></svg></span><span class="l">Live listings</span><span class="v" data-agent-listing-count>0</span></div>
+          <div class="stat"><span class="stat-icon tone-violet"><svg class="i" aria-hidden="true"><use href="#i-calendar" /></svg></span><span class="l">Pending inspection requests</span><span class="v" data-agent-inspection-count>0</span></div>
+          <div class="stat"><span class="stat-icon tone-amber"><svg class="i" aria-hidden="true"><use href="#i-wallet" /></svg></span><span class="l">Commission held</span><span class="v" data-agent-held-commission>₦0</span></div>
+          <div class="stat"><span class="stat-icon tone-green"><svg class="i" aria-hidden="true"><use href="#i-check" /></svg></span><span class="l">Commission released</span><span class="v" data-agent-released-commission>₦0</span></div>
         </div>
-        <div class="cols" data-demo-only>
+        </div>
+        <div class="cols" data-demo-only data-agent-workspace-only hidden>
           <section class="card">
             <div class="card-head">
               <h2>New in the property pool</h2>
@@ -335,16 +354,31 @@
             </ul>
           </section>
         </div>
-        <div class="cols" data-user-only hidden>
+        <div class="cols agent-dashboard-live" data-user-only data-agent-workspace-only hidden>
           <section class="card">
-            <h2>Your listings</h2>
-            <p class="muted">Homes you publish from the property pool will appear here.</p>
-            <a class="btn btn-plate" href="pool.html">Browse the property pool</a>
+            <div class="card-head">
+              <div>
+                <h2>Property pool</h2>
+                <p class="muted">Explore homes available to agents. Publishing still requires verification.</p>
+              </div>
+              <a href="pool.html">Browse all</a>
+            </div>
+            <p class="workspace-data-state" data-agent-pool-loading aria-live="polite">Loading available homes…</p>
+            <div class="workspace-property-grid" data-agent-pool-preview></div>
+            <p class="workspace-data-state" data-agent-pool-empty hidden>No homes are available in the pool right now. Check back soon.</p>
           </section>
           <section class="card">
-            <h2>Inspection requests</h2>
-            <p class="muted">Tenant requests for your listings will appear here.</p>
-            <a class="btn btn-ghost" href="inspections.html">View inspections</a>
+            <div class="card-head">
+              <div>
+                <h2>Client follow-up</h2>
+                <p class="muted">New inspection requests for your listings.</p>
+              </div>
+              <a href="inspections.html">Inspections</a>
+            </div>
+            <p class="workspace-data-state" data-agent-inspections-loading aria-live="polite">Loading inspection requests…</p>
+            <ul class="rows agent-overview-inspections" data-agent-overview-inspections></ul>
+            <p class="workspace-data-state" data-agent-inspections-empty hidden>No new inspection requests yet.</p>
+            <p class="muted small" data-agent-inspections-summary hidden></p>
           </section>
         </div>
       </main>

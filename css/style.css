@@ -32,8 +32,8 @@
   --r-md: 10px;
   --r-lg: 16px;
 
-  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font: "Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font: "DM Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
 
   color-scheme: light;
 }
@@ -49,6 +49,7 @@ body {
   color: var(--text);
   background: linear-gradient(180deg, #FBFAF7 0%, var(--paper) 100%);
 }
+button, input, select, textarea { font-family: var(--font); }
 img, svg { max-width: 100%; }
 h1, h2, h3, h4 {
   font-family: var(--font-display);
@@ -107,7 +108,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
   min-height: 44px; padding: .65rem 1.15rem;
-  border: 1.5px solid transparent; border-radius: var(--r-md);
+  border: 1.5px solid transparent; border-radius: 16px;
   background: var(--ink); color: #fff;
   font: inherit; font-weight: 600; line-height: 1.2; text-decoration: none; text-align: center;
   cursor: pointer; transition: background-color .15s, border-color .15s;
@@ -134,6 +135,10 @@ input, select, textarea {
   width: 100%; min-height: 44px; padding: .6rem .8rem;
   font: inherit; color: inherit; background: #fff;
   border: 1.5px solid var(--line-2); border-radius: var(--r-md);
+}
+input[type="file"] { padding: .4rem; border-radius: 14px; }
+input[type="file"]::file-selector-button {
+  border-radius: 18px;
 }
 textarea { min-height: 120px; resize: vertical; }
 input:hover, select:hover, textarea:hover { border-color: var(--ink-3); }
@@ -388,7 +393,7 @@ legend { font-weight: 600; font-size: .9rem; padding: 0; margin-bottom: .5rem; }
 .sidebar .brand { color: #fff; }
 .role-tag { display: block; margin: .35rem 0 0; color: var(--plate); font-size: .9rem; font-weight: 600; }
 .side-nav { display: grid; gap: .15rem; }
-.side-nav a { display: flex; align-items: center; gap: .7rem; padding: .65rem .8rem; border-radius: var(--r-md); color: #C9D6E2; font-weight: 500; text-decoration: none; }
+.side-nav a { display: flex; align-items: center; gap: .7rem; padding: .65rem .8rem; border-radius: 14px; color: #C9D6E2; font-weight: 500; text-decoration: none; }
 .side-nav a:hover { background: rgba(255,255,255,.09); color: #fff; }
 .side-nav a[aria-current="page"] { background: var(--plate); color: var(--plate-ink); font-weight: 700; }
 .side-nav .badge { margin-left: auto; min-width: 1.5rem; padding: 0 .45rem; border-radius: 999px; background: #fff; color: var(--ink); font-size: .8rem; font-weight: 700; text-align: center; }

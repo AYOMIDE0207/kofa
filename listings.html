@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Sans:wght@400..700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="css/style.css" />
@@ -270,7 +270,7 @@
             </aside>
             <div>
               <div class="results-head">
-                <p>8 homes</p>
+                <p>Loading current listings…</p>
                 <div class="flex">
                   <label for="sort" class="small muted">Sort by</label
                   ><select id="sort" name="sort">
@@ -282,6 +282,8 @@
               </div>
               <div
                 class="grid-cards"
+                data-live-listings
+                hidden
                 style="
                   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
                 "
@@ -673,6 +675,7 @@
                 ><a href="listings.html">Next</a>
               </nav>
             </div>
+            <p class="notice notice-blue" data-listings-empty role="status">Loading current listings…</p>
           </div>
         </div>
       </section>

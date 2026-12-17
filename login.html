@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Sans:wght@400..700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="css/style.css" />
@@ -108,6 +108,13 @@
         />
         <circle cx="12" cy="12" r="2.8" />
       </symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24">
+        <path
+          d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"
+        />
+        <circle cx="12" cy="12" r="2.8" />
+        <path d="m3 3 18 18" />
+      </symbol>
       <symbol id="i-settings" viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="3" />
         <path
@@ -180,6 +187,12 @@
     <main id="main">
       <div class="auth">
         <section class="auth-side">
+          <div
+            class="auth-side-photo photo p1"
+            role="img"
+            aria-label="Modern rental home in Kaduna"
+          ></div>
+          <p class="auth-kicker">A clearer way to find your next home</p>
           <h1>Welcome back to Kofa.</h1>
           <ul>
             <li>
@@ -231,14 +244,15 @@
                     aria-controls="password"
                     aria-pressed="false"
                     data-password-toggle
-                  >Show</button>
+                  ><svg class="i" aria-hidden="true" focusable="false"><use href="#i-eye" /></svg></button>
                 </div>
               </div>
+              <p class="auth-form-meta"><a href="forgot-password.html">Forgot password?</a></p>
               <label class="check" style="margin-bottom: 1rem"
                 ><input type="checkbox" name="remember" /> Keep me logged in on
                 this device</label
               >
-              <button class="btn btn-block" type="submit">Log in</button>
+              <button class="btn btn-plate btn-block" type="submit">Log in</button>
             </form>
             <p class="auth-alt">
               New to Kofa? <a href="register.html">Create an account</a>

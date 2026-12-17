@@ -3,6 +3,14 @@
 (function () {
   "use strict";
 
+  var mainScript = document.currentScript;
+  if (mainScript && mainScript.src) {
+    var themeStylesheet = document.createElement("link");
+    themeStylesheet.rel = "stylesheet";
+    themeStylesheet.href = mainScript.src.replace(/js\/main\.js(?:\?.*)?$/, "css/kofa-theme.css");
+    document.head.appendChild(themeStylesheet);
+  }
+
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var digits = function (s) { return parseInt(String(s).replace(/\D/g, ""), 10) || 0; };
@@ -18,10 +26,13 @@
   function initThemeToggle() {
     var root = document.documentElement;
     var theme = store.get("kofa.theme");
-    if (theme !== "light" && theme !== "dark") theme = "dark";
+    if (theme !== "light" && theme !== "dark") theme = "light";
     root.dataset.theme = theme;
 
-    var mount = $(".site-nav") || $(".sidebar");
+    var workspace = location.pathname.match(/\/(admin|agent|landlord|tenant)\//);
+    if ($(".app")) document.body.dataset.workspace = workspace ? workspace[1] : "workspace";
+
+    var mount = $(".workspace-topbar-actions") || $(".site-nav") || $(".sidebar") || $("main");
     if (!mount) return;
 
     var button = document.createElement("button");
@@ -39,11 +50,14 @@
       icon.textContent = theme === "dark" ? "☀" : "☾";
       label.textContent = nextTheme === "light" ? "Light mode" : "Dark mode";
       button.setAttribute("aria-label", "Switch to " + nextTheme + " mode");
+      button.title = "Switch to " + nextTheme + " mode";
     }
 
     updateButton();
 
-    if (mount.classList.contains("sidebar")) {
+    if (mount.classList.contains("workspace-topbar-actions")) {
+      mount.insertBefore(button, $(".workspace-profile", mount));
+    } else if (mount.classList.contains("sidebar")) {
       var sidebarHeader = $(".sidebar > div:first-child", mount);
       if (sidebarHeader) {
         sidebarHeader.classList.add("sidebar-head");
@@ -62,6 +76,328 @@
       store.set("kofa.theme", theme);
       updateButton();
     });
+  }
+
+  function createIcon(name) {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    var use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    svg.setAttribute("class", "i");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    use.setAttribute("href", "#" + name);
+    svg.appendChild(use);
+    return svg;
+  }
+
+  function createBellIcon() {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    var bell = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    var clapper = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    svg.setAttribute("class", "i");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    bell.setAttribute("d", "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z");
+    clapper.setAttribute("d", "M10 21h4");
+    svg.appendChild(bell);
+    svg.appendChild(clapper);
+    return svg;
+  }
+
+  function createCloseIcon() {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    svg.setAttribute("class", "i");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    path.setAttribute("d", "m6 6 12 12M18 6 6 18");
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-width", "2");
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function initWorkspaceChrome() {
+    var app = $(".app");
+    var main = app && $(".app-main", app);
+    if (!app || !main || $(".workspace-topbar", main)) return;
+
+    var match = location.pathname.match(/\/(admin|agent|landlord|tenant)\//);
+    var role = match ? match[1] : "workspace";
+    var sidebar = $(".sidebar", app);
+
+    document.body.dataset.workspace = role;
+
+    var topbar = document.createElement("header");
+    topbar.className = "workspace-topbar";
+    topbar.setAttribute("aria-label", "Workspace tools");
+
+    var search = document.createElement("form");
+    search.className = "workspace-search";
+    search.action = "../listings.html";
+    search.method = "get";
+    search.setAttribute("role", "search");
+    search.setAttribute("aria-label", "Search homes");
+
+    var searchLabel = document.createElement("label");
+    searchLabel.className = "sr-only";
+    searchLabel.htmlFor = "workspace-home-search";
+    searchLabel.textContent = "Search homes and locations";
+
+    var searchInput = document.createElement("input");
+    searchInput.id = "workspace-home-search";
+    searchInput.type = "search";
+    searchInput.name = "q";
+    searchInput.placeholder = "Search properties, locations...";
+
+    var searchButton = document.createElement("button");
+    searchButton.type = "submit";
+    searchButton.className = "workspace-search-button";
+    searchButton.appendChild(createIcon("i-search"));
+    var searchButtonLabel = document.createElement("span");
+    searchButtonLabel.className = "sr-only";
+    searchButtonLabel.textContent = "Search";
+    searchButton.appendChild(searchButtonLabel);
+    search.appendChild(searchLabel);
+    search.appendChild(createIcon("i-search"));
+    search.appendChild(searchInput);
+    search.appendChild(searchButton);
+
+    var actions = document.createElement("div");
+    actions.className = "workspace-topbar-actions";
+
+    var notificationWrap = document.createElement("div");
+    notificationWrap.className = "workspace-notification-wrap";
+    var notificationButton = document.createElement("button");
+    notificationButton.type = "button";
+    notificationButton.className = "workspace-icon-link workspace-notification-button";
+    notificationButton.setAttribute("aria-label", "Notifications");
+    notificationButton.setAttribute("aria-haspopup", "dialog");
+    notificationButton.setAttribute("aria-expanded", "false");
+    notificationButton.setAttribute("aria-controls", "workspace-notification-panel");
+    notificationButton.appendChild(createBellIcon());
+    var notificationBadge = document.createElement("span");
+    notificationBadge.className = "workspace-notification-badge";
+    notificationBadge.hidden = true;
+    notificationBadge.setAttribute("aria-hidden", "true");
+    notificationButton.appendChild(notificationBadge);
+
+    var notificationPanel = document.createElement("section");
+    notificationPanel.id = "workspace-notification-panel";
+    notificationPanel.className = "workspace-notification-panel";
+    notificationPanel.setAttribute("role", "dialog");
+    notificationPanel.setAttribute("aria-modal", "false");
+    notificationPanel.setAttribute("aria-labelledby", "workspace-notification-title");
+    notificationPanel.tabIndex = -1;
+    notificationPanel.hidden = true;
+    var notificationHeader = document.createElement("div");
+    notificationHeader.className = "workspace-notification-header";
+    var notificationTitle = document.createElement("h2");
+    notificationTitle.id = "workspace-notification-title";
+    notificationTitle.textContent = "Notifications";
+    var markReadButton = document.createElement("button");
+    markReadButton.type = "button";
+    markReadButton.className = "workspace-notification-mark-read";
+    markReadButton.textContent = "Mark all as read";
+    markReadButton.setAttribute("data-notification-mark-all", "");
+    markReadButton.disabled = true;
+    notificationHeader.appendChild(notificationTitle);
+    notificationHeader.appendChild(markReadButton);
+    var notificationState = document.createElement("p");
+    notificationState.className = "workspace-notification-state";
+    notificationState.setAttribute("data-notification-state", "");
+    notificationState.setAttribute("role", "status");
+    notificationState.textContent = "Loading your notifications...";
+    var notificationList = document.createElement("div");
+    notificationList.className = "workspace-notification-list";
+    notificationList.setAttribute("data-notification-list", "");
+    notificationPanel.appendChild(notificationHeader);
+    notificationPanel.appendChild(notificationState);
+    notificationPanel.appendChild(notificationList);
+    notificationWrap.appendChild(notificationButton);
+    notificationWrap.appendChild(notificationPanel);
+
+    function closeNotifications(returnFocus) {
+      notificationPanel.hidden = true;
+      notificationButton.setAttribute("aria-expanded", "false");
+      if (returnFocus) notificationButton.focus();
+    }
+    notificationButton.addEventListener("click", function () {
+      var isOpening = notificationPanel.hidden;
+      notificationPanel.hidden = !isOpening;
+      notificationButton.setAttribute("aria-expanded", isOpening ? "true" : "false");
+      if (isOpening) notificationPanel.focus();
+    });
+    notificationPanel.addEventListener("click", function (event) {
+      if (event.target.closest && event.target.closest("a")) closeNotifications(false);
+    });
+    document.addEventListener("click", function (event) {
+      if (!notificationWrap.contains(event.target)) closeNotifications(false);
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && !notificationPanel.hidden) closeNotifications(true);
+    });
+
+    var profile = document.createElement("a");
+    profile.className = "workspace-profile";
+    profile.href = "settings.html";
+    profile.setAttribute("aria-label", "Open profile settings");
+    var avatar = document.createElement("span");
+    avatar.className = "workspace-avatar";
+    avatar.appendChild(createIcon("i-users"));
+    var profileText = document.createElement("span");
+    profileText.className = "workspace-profile-copy";
+    var profileName = document.createElement("strong");
+    var sideUserName = $(".side-user strong", app);
+    profileName.textContent = sideUserName ? sideUserName.textContent.trim() : "Account";
+    profileName.setAttribute("data-profile-name", "");
+    var roleName = document.createElement("span");
+    roleName.textContent = $(".role-tag", app) ? $(".role-tag", app).textContent.trim() : "KOFA account";
+    profileText.appendChild(profileName);
+    profileText.appendChild(roleName);
+    profile.appendChild(avatar);
+    profile.appendChild(profileText);
+
+    if (sidebar) {
+      var sidebarHeader = sidebar.firstElementChild;
+      var sidebarNav = $(".side-nav", sidebar);
+      var mobileBrand = $(".brand", sidebar).cloneNode(true);
+      mobileBrand.classList.add("workspace-mobile-brand");
+      topbar.appendChild(mobileBrand);
+
+      sidebar.id = "workspace-navigation";
+      sidebar.tabIndex = -1;
+      if (sidebarHeader) sidebarHeader.classList.add("sidebar-head");
+
+      var drawerProfile = document.createElement("a");
+      drawerProfile.className = "workspace-drawer-profile";
+      drawerProfile.href = "settings.html";
+      drawerProfile.setAttribute("aria-label", "Open profile settings");
+      var drawerAvatar = document.createElement("span");
+      drawerAvatar.className = "workspace-drawer-avatar";
+      drawerAvatar.appendChild(createIcon("i-users"));
+      var drawerProfileCopy = document.createElement("span");
+      drawerProfileCopy.className = "workspace-drawer-profile-copy";
+      var drawerProfileName = document.createElement("strong");
+      drawerProfileName.textContent = sideUserName ? sideUserName.textContent.trim() : "Account";
+      drawerProfileName.setAttribute("data-profile-name", "");
+      var drawerRoleName = document.createElement("span");
+      var roleTag = $(".role-tag", sidebar);
+      drawerRoleName.textContent = roleTag
+        ? roleTag.textContent.trim().replace(/\s+workspace$/i, "")
+        : "KOFA account";
+      drawerProfileCopy.appendChild(drawerProfileName);
+      drawerProfileCopy.appendChild(drawerRoleName);
+      drawerProfile.appendChild(drawerAvatar);
+      drawerProfile.appendChild(drawerProfileCopy);
+      if (sidebarNav) sidebar.insertBefore(drawerProfile, sidebarNav);
+
+      var closeButton = document.createElement("button");
+      closeButton.type = "button";
+      closeButton.className = "workspace-drawer-close";
+      closeButton.setAttribute("aria-label", "Close navigation");
+      closeButton.appendChild(createCloseIcon());
+      if (sidebarHeader) sidebarHeader.appendChild(closeButton);
+
+      var menuButton = document.createElement("button");
+      menuButton.type = "button";
+      menuButton.className = "workspace-menu-button";
+      menuButton.setAttribute("aria-label", "Open navigation menu");
+      menuButton.setAttribute("aria-controls", sidebar.id);
+      menuButton.setAttribute("aria-expanded", "false");
+      menuButton.appendChild(createIcon("i-menu"));
+
+      var backdrop = document.createElement("button");
+      backdrop.type = "button";
+      backdrop.className = "workspace-drawer-backdrop";
+      backdrop.setAttribute("aria-label", "Close navigation");
+      backdrop.tabIndex = -1;
+      backdrop.hidden = true;
+      app.appendChild(backdrop);
+
+      var mobileNav = window.matchMedia("(max-width: 900px)");
+      var roleLabel = role.charAt(0).toUpperCase() + role.slice(1);
+
+      function setNavigationOpen(isOpen, restoreFocus) {
+        if (isOpen && !mobileNav.matches) return;
+        document.body.classList.toggle("workspace-navigation-open", isOpen);
+        menuButton.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        menuButton.setAttribute("aria-label", isOpen ? "Close navigation menu" : "Open navigation menu");
+        backdrop.hidden = !isOpen;
+
+        if (isOpen) {
+          sidebar.setAttribute("role", "dialog");
+          sidebar.setAttribute("aria-modal", "true");
+          sidebar.setAttribute("aria-label", roleLabel + " navigation");
+          sidebar.removeAttribute("aria-hidden");
+          if ("inert" in sidebar) sidebar.inert = false;
+          closeButton.focus();
+        } else {
+          sidebar.removeAttribute("role");
+          sidebar.removeAttribute("aria-modal");
+          sidebar.removeAttribute("aria-label");
+          if (mobileNav.matches) {
+            sidebar.setAttribute("aria-hidden", "true");
+            if ("inert" in sidebar) sidebar.inert = true;
+          } else {
+            sidebar.removeAttribute("aria-hidden");
+            if ("inert" in sidebar) sidebar.inert = false;
+          }
+          if (restoreFocus && mobileNav.matches) menuButton.focus();
+        }
+      }
+
+      menuButton.addEventListener("click", function () {
+        setNavigationOpen(menuButton.getAttribute("aria-expanded") !== "true", false);
+      });
+      closeButton.addEventListener("click", function () { setNavigationOpen(false, true); });
+      backdrop.addEventListener("click", function () { setNavigationOpen(false, true); });
+      $$("a[href]", sidebar).forEach(function (link) {
+        link.addEventListener("click", function () {
+          if (mobileNav.matches) setNavigationOpen(false, false);
+        });
+      });
+      document.addEventListener("keydown", function (event) {
+        if (document.body.classList.contains("workspace-navigation-open")) {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            setNavigationOpen(false, true);
+            return;
+          }
+          if (event.key === "Tab") {
+            var focusable = $$("a[href], button:not([disabled]), [tabindex]:not([tabindex='-1'])", sidebar)
+              .filter(function (element) { return !element.hidden; });
+            if (!focusable.length) {
+              event.preventDefault();
+              sidebar.focus();
+              return;
+            }
+            var first = focusable[0];
+            var last = focusable[focusable.length - 1];
+            if (event.shiftKey && (document.activeElement === first || !sidebar.contains(document.activeElement))) {
+              event.preventDefault();
+              last.focus();
+            } else if (!event.shiftKey && (document.activeElement === last || !sidebar.contains(document.activeElement))) {
+              event.preventDefault();
+              first.focus();
+            }
+          }
+        }
+      });
+
+      var syncNavigationMode = function () { setNavigationOpen(false, false); };
+      if (mobileNav.addEventListener) mobileNav.addEventListener("change", syncNavigationMode);
+      else mobileNav.addListener(syncNavigationMode);
+      syncNavigationMode();
+    }
+
+    actions.appendChild(notificationWrap);
+    actions.appendChild(profile);
+    if (sidebar) actions.appendChild(menuButton);
+    topbar.appendChild(search);
+    topbar.appendChild(actions);
+    main.insertBefore(topbar, main.firstElementChild);
   }
 
   /* Toast ---------------------------------------------------------------- */
@@ -348,6 +684,7 @@
   }
 
   function init() {
+    initWorkspaceChrome();
     initThemeToggle();
     initSaved(); initMoney(); initListings(); initToolbarSearch();
     initAddProperty(); initForms(); initActions(); initMenu();

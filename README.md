@@ -1,6 +1,6 @@
 # Kofa backend (local development)
 
-The site runs from the same-origin Express server and uses PostgreSQL through `DATABASE_URL`. The schema is in `supabase/migrations/20261208000000_initial_schema.sql`; apply it to the development Supabase project before starting the app. The SQLite database and its export remain separate and are not imported automatically. The legacy export command is `npm run migration:export`.
+The site runs from the same-origin Express server and uses PostgreSQL through `DATABASE_URL`. Apply `supabase/migrations/20261208000000_initial_schema.sql` and the later migrations (including `20261216115000_password_reset_tokens.sql`) to the development Supabase project before starting the app. The SQLite database and its export remain separate and are not imported automatically. The legacy export command is `npm run migration:export`.
 
 ## Requirements
 
@@ -25,15 +25,11 @@ npm start
 
 Open `http://localhost:3000`. Log in with `ADMIN_EMAIL` and `ADMIN_PASSWORD` to access the protected `/admin/` area. Public registration cannot create administrator accounts.
 
-To create local demo accounts for login testing, run:
+Password recovery uses the configured SMTP sender. Set `APP_URL` to the canonical site URL and configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM` in the private `.env` file. Never commit the SMTP password. Reset links are single-use and expire after 30 minutes.
 
-```powershell
-npm run demo:accounts
-```
+The demo-account creation command has been retired. The application does not create demo users or sample properties; accounts and listings come from real registrations and posts submitted through the platform.
 
-The command creates demo accounts in the configured PostgreSQL database and prints generated passwords. Run it only against a development database. These demo accounts are for local testing only; the application does not insert demo accounts or sample properties at startup.
-
-Newly registered tenant, landlord, and agent accounts start with no personal saved homes, properties, inspections, payments, or commissions; workspace totals and lists are loaded from records belonging to the signed-in account. Property photos and private agent identity documents are stored in the private `property-photos` and `agent-ids` Supabase Storage buckets.
+Newly registered tenant and landlord accounts start with no personal saved homes, properties, inspections, payments, or commissions; workspace totals and lists are loaded from records belonging to the signed-in account. New agents enter a restricted, unverified workspace and submit identity documents from Profile; an administrator must approve the document before agent tools are unlocked. Property photos and private agent identity documents are stored in the private `property-photos` and `agent-ids` Supabase Storage buckets.
 
 ## SQLite export import
 

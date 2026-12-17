@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Sans:wght@400..700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../css/style.css" />
@@ -202,137 +202,85 @@
         <div class="page-head">
           <div>
             <h1>Hello, Joseph</h1>
-            <p>Your properties and what agents are doing with them.</p>
-          </div>
-          <div class="actions">
-            <a class="btn btn-plate" href="add-property.html"
-              ><svg class="i" aria-hidden="true" focusable="false">
-                <use href="#i-plus" />
-              </svg>
-              Upload property</a
-            >
+            <p>Your properties, agent activity and rental income.</p>
           </div>
         </div>
-        <div class="notice">
-          <svg class="i" aria-hidden="true" focusable="false">
-            <use href="#i-lock" />
-          </svg>
-          <p>
-            <strong>Only registered agents can see your uploads.</strong> The
-            public sees a home only after an agent publishes it.
-          </p>
-        </div>
-        <div class="stats" data-demo-only>
-          <div class="stat">
-            <span class="l">Properties uploaded</span><span class="v">5</span>
+        <section class="workspace-banner workspace-banner-landlord">
+          <div class="workspace-banner-copy">
+            <span class="workspace-kicker">Property portfolio</span>
+            <h2>Every home has a clear next step.</h2>
+            <p>See what is waiting for an agent, what has been published and where your rental income stands.</p>
+            <a class="btn btn-plate" href="add-property.html">
+              <svg class="i" aria-hidden="true" focusable="false"><use href="#i-plus" /></svg>
+              Add a property
+            </a>
           </div>
-          <div class="stat">
-            <span class="l">Waiting in the agent pool</span
-            ><span class="v">1</span
-            ><span class="n">No agent has picked it yet</span>
-          </div>
-          <div class="stat">
-            <span class="l">Published by agents</span><span class="v">3</span>
-          </div>
-          <div class="stat">
-            <span class="l">Rent received</span><span class="v">₦400,000</span
-            ><span class="n">This year</span>
-          </div>
-        </div>
+          <div class="workspace-banner-photo photo p3" role="img" aria-label="Contemporary residential property"></div>
+        </section>
         <div class="stats" data-user-only hidden>
-          <div class="stat"><span class="l">Properties uploaded</span><span class="v" data-landlord-property-count>0</span></div>
-          <div class="stat"><span class="l">Waiting in the agent pool</span><span class="v" data-landlord-pool-count>0</span></div>
-          <div class="stat"><span class="l">Published by agents</span><span class="v" data-landlord-published-count>0</span></div>
-          <div class="stat"><span class="l">Rent received</span><span class="v" data-landlord-rent-received>₦0</span></div>
+          <div class="stat"><span class="stat-icon tone-blue"><svg class="i" aria-hidden="true"><use href="#i-building" /></svg></span><span class="l">Properties uploaded</span><span class="v" data-landlord-property-count>0</span></div>
+          <div class="stat"><span class="stat-icon tone-violet"><svg class="i" aria-hidden="true"><use href="#i-inbox" /></svg></span><span class="l">Waiting in the agent pool</span><span class="v" data-landlord-pool-count>0</span></div>
+          <div class="stat"><span class="stat-icon tone-cyan"><svg class="i" aria-hidden="true"><use href="#i-tag" /></svg></span><span class="l">Published by agents</span><span class="v" data-landlord-published-count>0</span></div>
+          <div class="stat"><span class="stat-icon tone-green"><svg class="i" aria-hidden="true"><use href="#i-wallet" /></svg></span><span class="l">Rent received</span><span class="v" data-landlord-rent-received>₦0</span></div>
         </div>
-        <div class="cols" data-demo-only>
-          <section class="card">
+        <div class="landlord-dashboard-grid" data-user-only hidden>
+          <section class="card landlord-portfolio-panel" aria-labelledby="landlord-portfolio-title">
             <div class="card-head">
-              <h2>Recent activity</h2>
-              <a href="properties.html">All properties</a>
+              <div>
+                <h2 id="landlord-portfolio-title">Portfolio status</h2>
+                <p class="muted">How your current properties are progressing.</p>
+              </div>
+              <span class="chip" data-landlord-total-label>0 properties</span>
             </div>
-            <ul class="rows">
-              <li>
-                <div class="thumb">
-                  <div
-                    class="photo p1"
-                    role="img"
-                    aria-label="2-bedroom flat in Ungwan Boro"
-                  ></div>
-                </div>
-                <div class="grow">
-                  <strong>Abubakar Sadiq published your Ungwan Boro flat</strong
-                  ><span class="muted small"
-                    >Public price ₦1,100,000. Your rent stays ₦1,000,000.
-                    <time data-date-offset="0">Today</time></span
-                  >
-                </div>
-              </li>
-              <li>
-                <div class="thumb">
-                  <div
-                    class="photo p6"
-                    role="img"
-                    aria-label="4-bedroom terrace in Malali"
-                  ></div>
-                </div>
-                <div class="grow">
-                  <strong>Daniel Bako published your Malali terrace</strong
-                  ><span class="muted small"
-                    >Public price ₦6,600,000. <time data-date-offset="-1">Yesterday</time></span
-                  >
-                </div>
-              </li>
-              <li>
-                <div class="thumb">
-                  <div
-                    class="photo p1"
-                    role="img"
-                    aria-label="1-bedroom flat in Sabon Tasha"
-                  ></div>
-                </div>
-                <div class="grow">
-                  <strong>Your Sabon Tasha flat is in the agent pool</strong
-                  ><span class="muted small"
-                    >Waiting for an agent. <time data-date-offset="-1">Yesterday</time></span
-                  >
-                </div>
-              </li>
+            <div class="landlord-status-bar" role="img" aria-label="Property status distribution">
+              <span class="landlord-status-segment status-pool" data-landlord-pool-segment></span>
+              <span class="landlord-status-segment status-published" data-landlord-published-segment></span>
+              <span class="landlord-status-segment status-rented" data-landlord-rented-segment></span>
+              <span class="landlord-status-segment status-other" data-landlord-other-segment></span>
+            </div>
+            <ul class="landlord-status-legend">
+              <li><span><i class="status-pool"></i>In agent pool</span><strong data-landlord-pool-legend>0</strong></li>
+              <li><span><i class="status-published"></i>Published</span><strong data-landlord-published-legend>0</strong></li>
+              <li><span><i class="status-rented"></i>Rented</span><strong data-landlord-rented-count>0</strong></li>
+              <li><span><i class="status-other"></i>Other status</span><strong data-landlord-other-count>0</strong></li>
             </ul>
           </section>
-          <section class="card">
-            <h2>How your price works</h2>
-            <dl class="ledger">
+          <section class="card landlord-insight-panel">
+            <div class="card-head">
               <div>
-                <dt>Your rent</dt>
-                <dd>₦1,000,000</dd>
+                <h2>Clear pricing, protected rent</h2>
+                <p class="muted">A simple guide to how your listing price works.</p>
               </div>
-              <div>
-                <dt>Added by Kofa (10%)</dt>
-                <dd>₦100,000</dd>
-              </div>
-              <div class="total">
-                <dt>Public price</dt>
-                <dd>₦1,100,000</dd>
-              </div>
-            </dl>
-            <p class="hint mt-1">
-              Agents cannot change the 10%. You receive your full rent.
-            </p>
+              <span class="stat-icon tone-green"><svg class="i" aria-hidden="true"><use href="#i-shield" /></svg></span>
+            </div>
+            <div class="landlord-pricing-note">
+              <strong>KOFA adds 10% when an agent publishes your home.</strong>
+              <p>Your listed rent stays yours. Agents cannot change the added amount.</p>
+            </div>
+            <div class="notice notice-amber landlord-security-note">
+              <svg class="i" aria-hidden="true" focusable="false"><use href="#i-lock" /></svg>
+              <p><strong>Only registered agents see your uploads.</strong> A home becomes public after an agent publishes it.</p>
+            </div>
           </section>
         </div>
-        <div class="cols" data-user-only hidden>
-          <section class="card">
-            <h2>Your properties</h2>
-            <p class="muted">Properties you upload will appear here for agents to review.</p>
-            <a class="btn btn-plate" href="add-property.html">Upload your first property</a>
-          </section>
-          <section class="card">
-            <h2>Rent received</h2>
-            <p class="muted">Tenant payments connected to your properties will appear here.</p>
-            <a class="btn btn-ghost" href="payments.html">View rent payments</a>
-          </section>
-        </div>
+        <section class="card landlord-properties-panel" data-user-only hidden aria-labelledby="landlord-properties-title">
+          <div class="card-head">
+            <div>
+              <h2 id="landlord-properties-title">Your properties</h2>
+              <p class="muted">A visual snapshot of your most recently added homes.</p>
+            </div>
+            <a href="properties.html">Manage all</a>
+          </div>
+          <div class="landlord-property-grid" data-landlord-property-grid></div>
+          <div class="landlord-properties-empty" data-landlord-properties-empty hidden>
+            <span class="landlord-empty-icon"><svg class="i" aria-hidden="true"><use href="#i-building" /></svg></span>
+            <div>
+              <h3>Your portfolio starts here</h3>
+              <p>Upload a property to make it available for registered agents to review.</p>
+              <a class="btn btn-plate" href="add-property.html">Upload your first property</a>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
     <script src="../js/main.js" defer></script>

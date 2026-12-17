@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Sans:wght@400..700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../css/style.css" />
@@ -199,6 +199,7 @@
         </div>
       </aside>
       <main class="app-main" id="main">
+        <div class="workspace-overview">
         <div class="page-head">
           <div>
             <h1>Welcome back, <span data-profile-first-name>there</span></h1>
@@ -213,27 +214,40 @@
             >
           </div>
         </div>
+        <section class="workspace-banner workspace-banner-tenant">
+          <div class="workspace-banner-copy">
+            <span class="workspace-kicker">Your home journey</span>
+            <h2>Your next home starts with a good search.</h2>
+            <p>Explore live listings, keep track of inspections and stay safe while renting.</p>
+            <a class="btn btn-plate" href="../listings.html">Browse homes</a>
+          </div>
+          <div class="workspace-banner-photo photo p1" role="img" aria-label="Contemporary residential property"></div>
+        </section>
         <div class="stats" data-demo-only>
           <div class="stat">
+            <span class="stat-icon tone-blue"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-heart" /></svg></span>
             <span class="l">Saved homes</span><span class="v">4</span>
           </div>
           <div class="stat">
+            <span class="stat-icon tone-cyan"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-calendar" /></svg></span>
             <span class="l">Upcoming inspections</span><span class="v">2</span
             ><time class="n" data-relative-date="next-saturday">Next one on Saturday</time>
           </div>
           <div class="stat">
+            <span class="stat-icon tone-violet"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-wallet" /></svg></span>
             <span class="l">Payment due</span><span class="v">₦1,650,000</span
             ><span class="n">Mini flat in Ungwan Sarki</span>
           </div>
         </div>
         <div class="stats" data-user-only hidden>
-          <div class="stat"><span class="l">Saved homes</span><span class="v" data-tenant-saved-count>0</span></div>
-          <div class="stat"><span class="l">Upcoming inspections</span><span class="v" data-tenant-inspection-count>0</span></div>
-          <div class="stat"><span class="l">Payment due</span><span class="v" data-tenant-payment-due>₦0</span></div>
+          <div class="stat"><span class="stat-icon tone-blue"><svg class="i" aria-hidden="true"><use href="#i-heart" /></svg></span><span class="l">Saved homes</span><span class="v" data-tenant-saved-count>0</span></div>
+          <div class="stat"><span class="stat-icon tone-cyan"><svg class="i" aria-hidden="true"><use href="#i-calendar" /></svg></span><span class="l">Upcoming inspections</span><span class="v" data-tenant-inspection-count>0</span></div>
+          <div class="stat"><span class="stat-icon tone-violet"><svg class="i" aria-hidden="true"><use href="#i-wallet" /></svg></span><span class="l">Payment due</span><span class="v" data-tenant-payment-due>₦0</span></div>
         </div>
-        <div class="cols" data-demo-only>
+        </div>
+        <div class="cols tenant-dashboard-grid" data-demo-only>
           <div class="stack">
-            <section class="card">
+            <section class="card tenant-inspection-preview">
               <div class="card-head">
                 <h2>Next inspection</h2>
                 <span class="chip chip-green">Confirmed</span>
@@ -271,7 +285,7 @@
                 >
               </div>
             </section>
-            <section class="card">
+            <section class="card tenant-saved-preview">
               <div class="card-head">
                 <h2>Saved homes</h2>
                 <a href="saved.html">See all 4</a>
@@ -370,31 +384,54 @@
               </p>
             </div>
           </div>
-        </div>
-        <div class="cols" data-user-only hidden>
-          <div class="stack">
-            <section class="card">
-              <h2>Saved homes</h2>
-              <p class="muted">Homes you save will appear in your saved homes list.</p>
-              <a class="btn btn-ghost" href="saved.html">View saved homes</a>
-            </section>
-            <section class="card">
-              <h2>Inspections</h2>
-              <p class="muted">Your inspection requests and their status will appear here.</p>
-              <a class="btn btn-ghost" href="inspections.html">View inspections</a>
-            </section>
-          </div>
-          <div class="stack">
-            <section class="card">
-              <h2>Payments</h2>
-              <p class="muted">Payments for completed inspections will appear here.</p>
-              <a class="btn btn-ghost" href="payments.html">View payments</a>
-            </section>
-            <div class="notice notice-amber">
-              <svg class="i" aria-hidden="true" focusable="false"><use href="#i-alert" /></svg>
-              <p><strong>Pay only on Kofa.</strong> If an agent asks you to send money to a personal account, <a href="../safety.html#report">report it</a>.</p>
+          <nav class="workspace-quick-actions card" aria-label="Tenant quick actions">
+            <div class="card-head"><h2>Quick actions</h2><a href="../safety.html">Safety &amp; support</a></div>
+            <div class="workspace-action-grid">
+              <a class="workspace-action" href="../listings.html"><span class="action-icon tone-blue"><svg class="i" aria-hidden="true"><use href="#i-search" /></svg></span><span><strong>Browse properties</strong><small>Find your next home</small></span><span aria-hidden="true">→</span></a>
+              <a class="workspace-action" href="saved.html"><span class="action-icon tone-rose"><svg class="i" aria-hidden="true"><use href="#i-heart" /></svg></span><span><strong>Saved homes</strong><small>Return to your favourites</small></span><span aria-hidden="true">→</span></a>
+              <a class="workspace-action" href="inspections.html"><span class="action-icon tone-cyan"><svg class="i" aria-hidden="true"><use href="#i-calendar" /></svg></span><span><strong>Inspections</strong><small>Check your appointments</small></span><span aria-hidden="true">→</span></a>
+              <a class="workspace-action" href="payments.html"><span class="action-icon tone-green"><svg class="i" aria-hidden="true"><use href="#i-wallet" /></svg></span><span><strong>Payments</strong><small>Review your payment history</small></span><span aria-hidden="true">→</span></a>
             </div>
+          </nav>
+        </div>
+        <div class="tenant-live-dashboard" data-user-only hidden>
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h2>Discover homes</h2>
+                <p class="muted">Explore current listings and save the ones you like.</p>
+              </div>
+              <a href="../listings.html">Browse all</a>
+            </div>
+            <p class="workspace-data-state" data-tenant-discovery-loading aria-live="polite">Finding available homes…</p>
+            <div class="workspace-property-grid" data-tenant-discovery></div>
+            <p class="workspace-data-state" data-tenant-discovery-empty hidden>No homes are available right now. Check back soon.</p>
+          </section>
+          <section class="card tenant-next-inspection">
+            <div class="card-head">
+              <div>
+                <h2>Next inspection</h2>
+                <p class="muted">Your upcoming appointments and status.</p>
+              </div>
+              <a href="inspections.html">See all</a>
+            </div>
+            <div data-tenant-next-inspection aria-live="polite">
+              <p class="workspace-data-state">Loading your inspections…</p>
+            </div>
+          </section>
+          <div class="notice notice-amber tenant-safety-note">
+            <svg class="i" aria-hidden="true" focusable="false"><use href="#i-alert" /></svg>
+            <p><strong>Pay only through KOFA.</strong> Never send rent to a personal account. <a href="../safety.html#report">Get help or report a concern</a>.</p>
           </div>
+          <nav class="workspace-quick-actions card" aria-label="Tenant quick actions">
+            <div class="card-head"><h2>Quick actions</h2><a href="../safety.html">Safety &amp; support</a></div>
+            <div class="workspace-action-grid">
+              <a class="workspace-action" href="../listings.html"><span class="action-icon tone-blue"><svg class="i" aria-hidden="true"><use href="#i-search" /></svg></span><span><strong>Browse properties</strong><small>Find your next home</small></span><span aria-hidden="true">→</span></a>
+              <a class="workspace-action" href="saved.html"><span class="action-icon tone-rose"><svg class="i" aria-hidden="true"><use href="#i-heart" /></svg></span><span><strong>Saved homes</strong><small>Return to your favourites</small></span><span aria-hidden="true">→</span></a>
+              <a class="workspace-action" href="inspections.html"><span class="action-icon tone-cyan"><svg class="i" aria-hidden="true"><use href="#i-calendar" /></svg></span><span><strong>Inspections</strong><small>Check your appointments</small></span><span aria-hidden="true">→</span></a>
+              <a class="workspace-action" href="payments.html"><span class="action-icon tone-green"><svg class="i" aria-hidden="true"><use href="#i-wallet" /></svg></span><span><strong>Payments</strong><small>Review your payment history</small></span><span aria-hidden="true">→</span></a>
+            </div>
+          </nav>
         </div>
       </main>
     </div>

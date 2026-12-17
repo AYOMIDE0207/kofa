@@ -109,12 +109,17 @@ router.get("/users/:id/id-document", async (req, res) => {
 
 router.patch("/users/:id/status", async (req, res) => {
   const status = String(req.body.status || "");
-  const user = (await (db.prepare("SELECT id, role, status FROM users WHERE id = ?").get(Number(req.params.id))));
+  const user = (await (db.prepare(
+    "SELECT id, role, status, id_document FROM users WHERE id = ?"
+  ).get(Number(req.params.id))));
   if (!user) return fail(404, "User not found.");
   const allowed = user.role === "agent"
     ? ["active", "pending", "suspended", "rejected"]
     : ["active", "suspended"];
   if (!allowed.includes(status)) return fail(400, "Unsupported status for this user.");
+  if (user.role === "agent" && status === "active" && !user.id_document) {
+    return fail(409, "An identity document is required before approving this agent.");
+  }
   if (user.role === "admin" && user.id === req.user.id && status !== "active") {
     return fail(400, "You cannot suspend your own administrator account.");
   }

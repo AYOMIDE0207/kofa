@@ -69,6 +69,7 @@
         if (!response.ok) {
           var error = new Error(body.error || "The request could not be completed.");
           error.status = response.status;
+          error.code = body.code;
           throw error;
         }
         return body;
@@ -89,6 +90,85 @@
   var renderText = function (element, text) {
     if (element) element.textContent = text == null ? "" : String(text);
   };
+  function renderProfileName(name) {
+    var firstName = String(name || "").trim().split(/\s+/)[0];
+    $$(".side-user strong, [data-profile-name]").forEach(function (element) {
+      renderText(element, name);
+    });
+    $$("[data-profile-first-name]").forEach(function (element) {
+      renderText(element, firstName);
+    });
+    var heading = $(".app-main .page-head h1");
+    if (heading && /^(Hello|Welcome back),/i.test(heading.textContent)) {
+      renderText(heading, (currentUser.role === "tenant" ? "Welcome back, " : "Hello, ") + firstName);
+    }
+  }
+  function updateAgentVerificationUI() {
+    var isAgent = currentUser && currentUser.role === "agent";
+    var isPending = isAgent && currentUser.status === "pending";
+    var hasDocument = isAgent && Boolean(currentUser.has_id_document);
+    var message = hasDocument
+      ? "Your identity is under review. Explore the property pool while we review it; publishing opens after approval."
+      : "Your account is unverified. Browse the property pool now, then upload your identity before publishing.";
+    document.body.classList.toggle("agent-verification-pending", isPending);
+    $$("[data-agent-verification-banner]").forEach(function (element) {
+      element.hidden = !isPending;
+      if (isPending) element.setAttribute("aria-label", message);
+    });
+    $$("[data-agent-verification-copy]").forEach(function (element) {
+      renderText(element, message);
+    });
+    $$("[data-agent-overview-intro]").forEach(function (element) {
+      renderText(element, isPending
+        ? "Browse the property pool and explore your agent workspace."
+        : "Your listings, requests and commission.");
+    });
+    $$("[data-agent-workspace-heading]").forEach(function (element) {
+      renderText(element, isPending ? "Your agent workspace is open." : "Keep every opportunity moving.");
+    });
+    $$("[data-agent-workspace-copy]").forEach(function (element) {
+      renderText(element, !isPending
+        ? "Find the right homes, follow up on inspections and track your commissions."
+        : hasDocument
+          ? "Your identity is under review. Explore the workspace now; publishing unlocks after approval."
+          : "Explore the property pool and your agent tools. Complete verification before publishing a home.");
+    });
+    $$("[data-agent-verification-link]").forEach(function (element) {
+      element.href = "/agent/settings.html#verification";
+      renderText(element, hasDocument ? "Review status" : "Upload identity");
+    });
+    $$("[data-agent-verification-badge]").forEach(function (element) {
+      element.hidden = !isAgent;
+      element.className = isAgent && !isPending ? "chip chip-green" : "chip chip-amber";
+      renderText(element, isAgent && !isPending ? "Verified" : "Unverified");
+    });
+    $$("[data-agent-review-status]").forEach(function (element) {
+      renderText(element, !isAgent ? "" : !isPending
+        ? "Your account has been verified by the Kofa team."
+        : hasDocument
+          ? "Your identity document has been received. Your account will remain unverified while the Kofa team reviews it."
+          : "Upload an identity document to begin review. Your account will remain unverified until it is approved.");
+    });
+    $$("[data-agent-identity-needed]").forEach(function (element) {
+      element.hidden = !isPending || hasDocument;
+    });
+    $$("[data-agent-id-submitted]").forEach(function (element) {
+      element.hidden = !isPending || !hasDocument;
+    });
+    $$("[data-agent-pending-only]").forEach(function (element) {
+      element.hidden = !isPending;
+    });
+    $$("[data-agent-pending-copy]").forEach(function (element) {
+      renderText(element, hasDocument
+        ? "Your identity is under review. You can browse the property pool and use your agent workspace; publishing unlocks after approval."
+        : "Browse the property pool and explore your agent workspace. Upload your identity from Profile before publishing.");
+    });
+    $$("[data-agent-workspace-only]").forEach(function (element) {
+      element.hidden = !isAgent ||
+        (element.hasAttribute("data-demo-only") && !isDemoAccount) ||
+        (element.hasAttribute("data-user-only") && isDemoAccount);
+    });
+  }
   var cell = function (row, text, className) {
     var td = document.createElement("td");
     if (className) td.className = className;
@@ -219,7 +299,7 @@
   }
 
   function initUserProfile() {
-    if (!/^\/(tenant|landlord|agent)\//.test(location.pathname)) return Promise.resolve(null);
+    if (!/^\/(admin|tenant|landlord|agent)\//.test(location.pathname)) return Promise.resolve(null);
     return api("/api/auth/me").then(function (data) {
       if (!data.user) {
         location.href = "/login.html";
@@ -233,20 +313,17 @@
       $$("[data-user-only]").forEach(function (element) {
         element.hidden = isDemoAccount;
       });
+      updateAgentVerificationUI();
       var firstName = currentUser.name.trim().split(/\s+/)[0];
-      $$(".side-user strong").forEach(function (element) {
-        renderText(element, currentUser.name);
-      });
+      renderProfileName(currentUser.name);
       if (!isDemoAccount) {
         var sideSummary = $(".side-user span");
         if (sideSummary) {
           renderText(sideSummary, currentUser.role === "agent"
-            ? "AGT " + String(currentUser.id).padStart(4, "0")
-            : currentUser.role === "landlord" ? "0 properties" : "Tenant account");
-        }
-        var heading = $(".app-main .page-head h1");
-        if (heading && /^(Hello|Welcome back),/i.test(heading.textContent)) {
-          renderText(heading, (currentUser.role === "tenant" ? "Welcome back, " : "Hello, ") + firstName);
+            ? "AGT " + String(currentUser.id).padStart(4, "0") +
+              (currentUser.status === "pending" ? " · Unverified" : "")
+            : currentUser.role === "landlord" ? "0 properties"
+              : currentUser.role === "admin" ? "Kofa team" : "Tenant account");
         }
       }
       ["name", "phone", "email"].forEach(function (field) {
@@ -261,9 +338,6 @@
           element.value = currentUser[field] || "";
         }
       });
-      $$("[data-profile-name]").forEach(function (element) {
-        renderText(element, currentUser.name);
-      });
       $$("[data-profile-first-name]").forEach(function (element) {
         renderText(element, firstName);
       });
@@ -274,7 +348,7 @@
         }
       });
       $$("[data-profile-status]").forEach(function (element) {
-        renderText(element, currentUser.status === "active" ? "Approved" : "Awaiting review");
+        renderText(element, currentUser.status === "active" ? "Verified" : "Unverified");
       });
       $$("[data-agent-code]").forEach(function (element) {
         renderText(element, "AGT " + String(currentUser.id).padStart(4, "0"));
@@ -286,6 +360,132 @@
       document.body.classList.remove("workspace-loading");
       document.body.classList.add("workspace-ready");
       return currentUser;
+    });
+  }
+
+  function initNotifications() {
+    var button = $(".workspace-notification-button");
+    var badge = $(".workspace-notification-badge");
+    var state = $("[data-notification-state]");
+    var list = $("[data-notification-list]");
+    var markAll = $("[data-notification-mark-all]");
+    if (!button || !badge || !state || !list || !markAll || !currentUser) return;
+
+    var storageKey = "kofa.notifications.read." + currentUser.id;
+    var notifications = [];
+    var readIds = [];
+    function saveReadIds() {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(readIds));
+      } catch (error) {
+        toast("Read status could not be saved in this browser.");
+      }
+    }
+    function refreshUnreadCount() {
+      var unreadCount = notifications.filter(function (item) {
+        return readIds.indexOf(item.id) === -1;
+      }).length;
+      badge.hidden = unreadCount === 0;
+      badge.textContent = unreadCount > 99 ? "99+" : String(unreadCount);
+      button.setAttribute("aria-label", unreadCount
+        ? unreadCount + " unread notification" + (unreadCount === 1 ? "" : "s")
+        : "Notifications");
+      markAll.disabled = unreadCount === 0;
+      state.textContent = notifications.length
+        ? unreadCount ? "You have " + unreadCount + " new notification" + (unreadCount === 1 ? "" : "s") + "."
+          : "You're all caught up."
+        : "You don't have any notifications yet.";
+    }
+    function markRead(id) {
+      if (readIds.indexOf(id) !== -1) return;
+      readIds.push(id);
+      saveReadIds();
+      refreshUnreadCount();
+    }
+
+    list.addEventListener("click", function (event) {
+      var item = event.target.closest && event.target.closest("[data-notification-id]");
+      if (item) {
+        markRead(item.dataset.notificationId);
+        item.classList.remove("is-unread");
+      }
+    });
+    markAll.addEventListener("click", function () {
+      readIds = notifications.map(function (item) { return item.id; });
+      saveReadIds();
+      refreshUnreadCount();
+      list.querySelectorAll(".workspace-notification-item").forEach(function (item) {
+        item.classList.remove("is-unread");
+      });
+    });
+
+    if (isDemoAccount) {
+      state.textContent = "Notifications are unavailable for demo accounts.";
+      markAll.disabled = true;
+      return;
+    }
+    state.textContent = "Loading your notifications...";
+    api("/api/notifications").then(function (data) {
+      if (!data || !Array.isArray(data.notifications)) {
+        throw new Error("The notification list could not be loaded.");
+      }
+      notifications = data.notifications.map(function (item) {
+        return {
+          id: String(item.id),
+          title: String(item.title || "Account update"),
+          message: String(item.message || ""),
+          href: String(item.href || "settings.html"),
+          created_at: item.created_at
+        };
+      });
+      try {
+        var storedReadIds = JSON.parse(localStorage.getItem(storageKey) || "[]");
+        readIds = Array.isArray(storedReadIds)
+          ? storedReadIds.filter(function (id) { return typeof id === "string"; })
+          : [];
+      } catch (error) {
+        readIds = [];
+      }
+      var currentIds = new Set(notifications.map(function (item) { return item.id; }));
+      readIds = readIds.filter(function (id) { return currentIds.has(id); });
+      saveReadIds();
+      list.textContent = "";
+      notifications.forEach(function (notice) {
+        var isUnread = readIds.indexOf(notice.id) === -1;
+        var link = document.createElement("a");
+        link.className = "workspace-notification-item" + (isUnread ? " is-unread" : "");
+        link.href = notice.href;
+        link.dataset.notificationId = notice.id;
+        var dot = document.createElement("span");
+        dot.className = "notification-dot";
+        dot.setAttribute("aria-hidden", "true");
+        var copy = document.createElement("span");
+        copy.className = "workspace-notification-copy";
+        var title = document.createElement("strong");
+        title.textContent = notice.title;
+        var message = document.createElement("span");
+        message.textContent = notice.message;
+        copy.appendChild(title);
+        copy.appendChild(message);
+        if (notice.created_at) {
+          var date = new Date(notice.created_at);
+          if (!Number.isNaN(date.getTime())) {
+            var time = document.createElement("time");
+            time.dateTime = date.toISOString();
+            time.textContent = date.toLocaleDateString(undefined, {
+              day: "numeric", month: "short", year: "numeric"
+            });
+            copy.appendChild(time);
+          }
+        }
+        link.appendChild(dot);
+        link.appendChild(copy);
+        list.appendChild(link);
+      });
+      refreshUnreadCount();
+    }).catch(function (error) {
+      state.textContent = "Notifications could not be loaded. Please try again.";
+      showError(error);
     });
   }
 
@@ -307,11 +507,13 @@
         agent: "/agent/index.html",
         admin: "/admin/index.html"
       };
-      var dashboard = document.createElement(data.user.status === "active" ? "a" : "span");
+      var canOpenDashboard = data.user.status === "active" ||
+        (data.user.role === "agent" && data.user.status === "pending");
+      var dashboard = document.createElement(canOpenDashboard ? "a" : "span");
       dashboard.className = registerLink.className;
-      if (data.user.status === "active") {
+      if (canOpenDashboard) {
         dashboard.href = destinations[data.user.role] || "/";
-        dashboard.textContent = "My dashboard";
+        dashboard.textContent = data.user.status === "pending" ? "Agent dashboard" : "My dashboard";
       } else {
         dashboard.textContent = data.user.status === "pending"
           ? "Awaiting approval" : "Account unavailable";
@@ -326,19 +528,6 @@
     });
   }
 
-  function initRoleUpload() {
-    var form = $('form[data-api-form="register"]');
-    if (!form) return;
-    var idFile = $('input[name="id_file"]', form);
-    var roleInputs = $$('input[name="role"]', form);
-    function updateRequired() {
-      var selected = $('input[name="role"]:checked', form);
-      if (idFile) idFile.required = !!selected && selected.value === "agent";
-    }
-    roleInputs.forEach(function (input) { input.addEventListener("change", updateRequired); });
-    updateRequired();
-  }
-
   function initPasswordToggles() {
     $$("[data-password-toggle]").forEach(function (button) {
       var input = document.getElementById(button.getAttribute("aria-controls"));
@@ -346,9 +535,10 @@
       button.addEventListener("click", function () {
         var showPassword = input.type === "password";
         input.type = showPassword ? "text" : "password";
-        button.textContent = showPassword ? "Hide" : "Show";
         button.setAttribute("aria-label", showPassword ? "Hide password" : "Show password");
         button.setAttribute("aria-pressed", showPassword ? "true" : "false");
+        var icon = $("use", button);
+        if (icon) icon.setAttribute("href", showPassword ? "#i-eye-off" : "#i-eye");
       });
     });
   }
@@ -358,16 +548,37 @@
       form.addEventListener("submit", function (event) {
         event.preventDefault();
         var type = form.dataset.apiForm;
+        if (type === "profile" && currentUser && currentUser.is_demo) {
+          toast("Demo account details cannot be changed.");
+          return;
+        }
+        if (type === "publish" && currentUser && currentUser.role === "agent" &&
+            currentUser.status === "pending") {
+          sessionStorage.setItem("kofa.notice", currentUser.has_id_document
+            ? "Your identity is under review. Publishing will be available after an admin approves your account."
+            : "Complete your verification by uploading an identity document before publishing.");
+          location.href = "/agent/settings.html#verification";
+          return;
+        }
         if (type === "payment") {
           toast("Payments are coming soon. You will not be charged.");
           return;
         }
         var url = form.getAttribute("action");
-        var options = { method: "POST" };
+        var options = { method: type === "profile" ? "PATCH" : "POST" };
         if (form.enctype === "multipart/form-data") {
           options.body = new FormData(form);
         } else {
           var data = objectFromForm(form);
+          if (type === "reset-password") {
+            var password = $('input[name="password"]', form);
+            var confirmation = $('input[name="password_confirm"]', form);
+            if (!password || !confirmation || password.value !== confirmation.value) {
+              toast("The passwords do not match.");
+              return;
+            }
+            data.token = params.get("token") || "";
+          }
           if (type === "inspection") data.property_id = params.get("id");
           if (type === "payment") data.inspection_id = params.get("inspection_id");
           if (type === "report") {
@@ -383,12 +594,33 @@
           url = "/api/agent/properties/" + encodeURIComponent(propertyId) + "/publish";
         }
         api(url, options).then(function (result) {
+          if (type === "profile") {
+            currentUser = result.user;
+            isDemoAccount = Number(currentUser.is_demo) === 1;
+            renderProfileName(currentUser.name);
+            toast("Your profile has been updated.");
+            return;
+          }
+          if (type === "forgot-password") {
+            toast(result.message);
+            form.reset();
+            return;
+          }
+          if (type === "reset-password") {
+            sessionStorage.setItem("kofa.notice", "Password updated. Log in using your new password.");
+            location.href = "/login.html";
+            return;
+          }
           if (type === "login" || type === "register") {
             var user = result.user;
+            if (user.role === "agent" && user.status === "pending") {
+              location.href = "/agent/index.html";
+              return;
+            }
             if (user.status === "pending") {
               sessionStorage.setItem("kofa.notice", type === "register"
-                ? "Registration received. Your agent account is awaiting review."
-                : "Your agent account is still awaiting review.");
+                ? "Registration received. Your account is awaiting review."
+                : "Your account is still awaiting review.");
               location.href = "/login.html";
               return;
             }
@@ -421,8 +653,23 @@
           if (type === "report") {
             toast("Report sent to the Kofa team.");
             form.reset();
+            return;
           }
-        }).catch(showError);
+          if (type === "agent-verification") {
+            currentUser.has_id_document = Boolean(result.user && result.user.has_id_document);
+            updateAgentVerificationUI();
+            form.reset();
+            toast("Identity submitted. Your account remains unverified until an admin approves it.");
+          }
+        }).catch(function (error) {
+          if (type === "publish" && error.code === "AGENT_VERIFICATION_REQUIRED") {
+            sessionStorage.setItem("kofa.notice",
+              "Verify your agent account before publishing. Upload or review your identity from Profile.");
+            location.href = "/agent/settings.html#verification";
+            return;
+          }
+          showError(error);
+        });
       });
     });
   }
@@ -455,6 +702,54 @@
         title + (uploadedPhotos.length > 1 ? " photo " + (index + 1) : "")
       ));
     });
+  }
+
+  function makeLandlordPropertyCard(property) {
+    var card = document.createElement("article");
+    card.className = "landlord-property-card";
+    var photoLink = document.createElement("a");
+    photoLink.className = "landlord-property-photo";
+    photoLink.href = "property.html?id=" + encodeURIComponent(property.id);
+    photoLink.setAttribute("aria-label", "Manage " + property.title);
+    if (property.photos.length) {
+      photoLink.appendChild(makeUploadedPhoto(property.photos[0], property.title));
+    } else {
+      var photoPlaceholder = document.createElement("span");
+      photoPlaceholder.className = "landlord-property-no-photo";
+      photoPlaceholder.setAttribute("aria-hidden", "true");
+      photoPlaceholder.appendChild(createIcon("i-building"));
+      photoLink.appendChild(photoPlaceholder);
+    }
+    card.appendChild(photoLink);
+
+    var details = document.createElement("div");
+    details.className = "landlord-property-details";
+    var title = document.createElement("a");
+    title.className = "landlord-property-title";
+    title.href = photoLink.href;
+    title.textContent = property.title;
+    var location = document.createElement("span");
+    location.className = "landlord-property-location";
+    location.textContent = [property.area, property.state].filter(Boolean).join(", ");
+    var footer = document.createElement("div");
+    footer.className = "landlord-property-footer";
+    var status = document.createElement("span");
+    status.className = property.status === "published" ? "chip chip-green"
+      : property.status === "rented" ? "chip chip-blue"
+        : property.status === "pool" ? "chip chip-amber" : "chip";
+    status.textContent = property.status === "pool" ? "In agent pool"
+      : property.status === "published" ? "Published"
+        : property.status === "rented" ? "Rented" : "In progress";
+    var rent = document.createElement("strong");
+    rent.className = "landlord-property-rent";
+    rent.textContent = naira(property.rent) + " / year";
+    footer.appendChild(status);
+    footer.appendChild(rent);
+    details.appendChild(title);
+    details.appendChild(location);
+    details.appendChild(footer);
+    card.appendChild(details);
+    return card;
   }
 
   function initPhotoCarousel(gallery) {
@@ -714,11 +1009,201 @@
     return article;
   }
 
+  function makeAgentPoolPreviewCard(item, index) {
+    var article = document.createElement("article");
+    article.className = "lcard";
+    var photo = item.photos && item.photos.length
+      ? makeUploadedPhoto(item.photos[0], item.title)
+      : document.createElement("div");
+    if (!item.photos || !item.photos.length) {
+      photo.className = "photo p" + (index % 7 + 1);
+      photo.setAttribute("role", "img");
+      photo.setAttribute("aria-label", item.title);
+    }
+    article.appendChild(photo);
+
+    var body = document.createElement("div");
+    body.className = "lcard-body";
+    var price = document.createElement("p");
+    price.className = "price";
+    price.textContent = naira(item.rent);
+    var perYear = document.createElement("small");
+    perYear.textContent = " landlord rent a year";
+    price.appendChild(perYear);
+    body.appendChild(price);
+
+    var title = document.createElement("h3");
+    var link = document.createElement("a");
+    link.href = "/agent/pool-item.html?id=" + encodeURIComponent(item.id);
+    link.textContent = item.title;
+    title.appendChild(link);
+    body.appendChild(title);
+
+    var locationLine = document.createElement("p");
+    locationLine.className = "loc";
+    locationLine.textContent = [item.area, item.state].filter(Boolean).join(", ");
+    body.appendChild(locationLine);
+
+    var facts = document.createElement("ul");
+    facts.className = "facts";
+    if (item.beds) {
+      var bedrooms = document.createElement("li");
+      bedrooms.textContent = item.beds + " beds";
+      facts.appendChild(bedrooms);
+    }
+    if (item.baths) {
+      var bathrooms = document.createElement("li");
+      bathrooms.textContent = item.baths + " baths";
+      facts.appendChild(bathrooms);
+    }
+    if (facts.childNodes.length) body.appendChild(facts);
+    article.appendChild(body);
+
+    var footer = document.createElement("div");
+    footer.className = "lcard-foot";
+    var owner = document.createElement("span");
+    owner.textContent = item.owner_name || "Landlord listing";
+    footer.appendChild(owner);
+    var details = document.createElement("a");
+    details.href = link.href;
+    details.textContent = "View details";
+    footer.appendChild(details);
+    article.appendChild(footer);
+    return article;
+  }
+
+  function initAgentOverviewPanels() {
+    var poolGrid = $("[data-agent-pool-preview]");
+    var inspectionList = $("[data-agent-overview-inspections]");
+    if (location.pathname !== "/agent/index.html" || !currentUser ||
+        currentUser.role !== "agent" || isDemoAccount) return;
+
+    if (poolGrid) {
+      var poolLoading = $("[data-agent-pool-loading]");
+      var poolEmpty = $("[data-agent-pool-empty]");
+      api("/api/agent/pool").then(function (data) {
+        poolGrid.textContent = "";
+        data.properties.slice(0, 2).forEach(function (item, index) {
+          poolGrid.appendChild(makeAgentPoolPreviewCard(item, index));
+        });
+        if (poolLoading) poolLoading.hidden = true;
+        if (poolEmpty) poolEmpty.hidden = data.properties.length > 0;
+      }).catch(function (error) {
+        if (poolLoading) renderText(poolLoading, error.message);
+        showError(error);
+      });
+    }
+
+    if (inspectionList) {
+      var inspectionLoading = $("[data-agent-inspections-loading]");
+      var inspectionEmpty = $("[data-agent-inspections-empty]");
+      var inspectionSummary = $("[data-agent-inspections-summary]");
+      api("/api/inspections").then(function (data) {
+        var pending = data.inspections.filter(function (inspection) {
+          return inspection.status === "pending";
+        }).sort(function (a, b) {
+          return (a.visit_date + " " + a.visit_time).localeCompare(b.visit_date + " " + b.visit_time);
+        });
+        inspectionList.textContent = "";
+        pending.slice(0, 3).forEach(function (inspection) {
+          var row = document.createElement("li");
+          var details = document.createElement("div");
+          details.className = "grow";
+          var tenant = document.createElement("strong");
+          tenant.textContent = inspection.tenant_name || "Tenant";
+          var context = document.createElement("span");
+          context.className = "muted small";
+          context.textContent = (inspection.title || "Property inspection") + " · " +
+            formatDate(inspection.visit_date) + " · " + formatTime(inspection.visit_time);
+          details.appendChild(tenant);
+          details.appendChild(context);
+          row.appendChild(details);
+          var status = document.createElement("span");
+          status.className = "chip chip-amber";
+          status.textContent = "Pending";
+          row.appendChild(status);
+          inspectionList.appendChild(row);
+        });
+        if (inspectionLoading) inspectionLoading.hidden = true;
+        if (inspectionEmpty) inspectionEmpty.hidden = pending.length > 0;
+        if (inspectionSummary) {
+          inspectionSummary.hidden = pending.length <= 3;
+          renderText(inspectionSummary, pending.length - 3 + " more pending " +
+            (pending.length - 3 === 1 ? "request" : "requests") + " need your attention.");
+        }
+      }).catch(function (error) {
+        if (inspectionLoading) renderText(inspectionLoading, error.message);
+        showError(error);
+      });
+    }
+  }
+
+  function initTenantOverviewPanels() {
+    if (location.pathname !== "/tenant/index.html" || !currentUser ||
+        currentUser.role !== "tenant" || isDemoAccount) return;
+
+    var discovery = $("[data-tenant-discovery]");
+    var discoveryLoading = $("[data-tenant-discovery-loading]");
+    var discoveryEmpty = $("[data-tenant-discovery-empty]");
+    if (discovery) {
+      api("/api/listings").then(function (data) {
+        discovery.textContent = "";
+        data.listings.slice(0, 2).forEach(function (item, index) {
+          discovery.appendChild(makePublicCard(item, index));
+        });
+        if (discoveryLoading) discoveryLoading.hidden = true;
+        if (discoveryEmpty) discoveryEmpty.hidden = data.listings.length > 0;
+      }).catch(function (error) {
+        if (discoveryLoading) renderText(discoveryLoading, error.message);
+        showError(error);
+      });
+    }
+
+    var inspectionPanel = $("[data-tenant-next-inspection]");
+    if (inspectionPanel) {
+      api("/api/inspections").then(function (data) {
+        var today = new Date().toISOString().slice(0, 10);
+        var upcoming = data.inspections.filter(function (inspection) {
+          return ["pending", "confirmed"].indexOf(inspection.status) !== -1 &&
+            inspection.visit_date >= today;
+        }).sort(function (a, b) {
+          return (a.visit_date + " " + a.visit_time).localeCompare(b.visit_date + " " + b.visit_time);
+        });
+        inspectionPanel.textContent = "";
+        if (!upcoming.length) {
+          var empty = document.createElement("p");
+          empty.className = "workspace-data-state";
+          empty.textContent = "No upcoming inspections yet. Your appointments will appear here.";
+          inspectionPanel.appendChild(empty);
+          return;
+        }
+        var next = upcoming[0];
+        var details = document.createElement("div");
+        details.className = "tenant-inspection-details";
+        var title = document.createElement("strong");
+        title.textContent = next.title || "Property inspection";
+        var locationLine = document.createElement("span");
+        locationLine.textContent = [next.area, next.state].filter(Boolean).join(", ");
+        var date = document.createElement("span");
+        date.textContent = formatDate(next.visit_date) + " at " + formatTime(next.visit_time);
+        var status = document.createElement("span");
+        status.className = "chip " + (next.status === "confirmed" ? "chip-green" : "chip-amber");
+        status.textContent = next.status === "confirmed" ? "Confirmed" : "Awaiting confirmation";
+        details.appendChild(title);
+        details.appendChild(locationLine);
+        details.appendChild(date);
+        details.appendChild(status);
+        inspectionPanel.appendChild(details);
+      }).catch(showError);
+    }
+  }
+
   function initListings() {
     var grid = $(".results-layout .grid-cards");
     if (!grid) return;
     var form = $("[data-api-listing-filters]");
     var count = $(".results-head p");
+    var empty = $("[data-listings-empty]");
     function load() {
       var query = new URLSearchParams();
       if (form) new FormData(form).forEach(function (value, key) {
@@ -726,14 +1211,24 @@
       });
       var fromUrl = new URLSearchParams(location.search);
       fromUrl.forEach(function (value, key) { if (!query.has(key)) query.set(key, value); });
+      grid.textContent = "";
+      grid.hidden = true;
+      if (count) renderText(count, "Loading current listings…");
+      if (empty) {
+        renderText(empty, "Loading current listings…");
+        empty.hidden = false;
+      }
       api("/api/listings?" + query.toString()).then(function (data) {
         grid.textContent = "";
         data.listings.forEach(function (item, index) {
           grid.appendChild(makePublicCard(item, index));
         });
         renderText(count, data.listings.length + (data.listings.length === 1 ? " home" : " homes"));
-        var empty = $(".results-layout .notice");
-        if (empty) empty.hidden = data.listings.length > 0;
+        grid.hidden = data.listings.length === 0;
+        if (empty) {
+          renderText(empty, "No live homes match your search right now.");
+          empty.hidden = data.listings.length > 0;
+        }
         var sort = $("#sort");
         if (sort) sort.onchange = function () {
           var cards = $$(".lcard", grid);
@@ -745,7 +1240,14 @@
           if (/newest/i.test(sort.value)) return load();
           cards.forEach(function (card) { grid.appendChild(card); });
         };
-      }).catch(showError);
+      }).catch(function (error) {
+        if (count) renderText(count, "Listings could not be loaded.");
+        if (empty) {
+          renderText(empty, "Live listings are temporarily unavailable. Please try again shortly.");
+          empty.hidden = false;
+        }
+        showError(error);
+      });
     }
     if (form) {
       form.addEventListener("submit", function (event) {
@@ -762,36 +1264,46 @@
 
   function initHomeListings() {
     if (location.pathname !== "/" && location.pathname !== "/index.html") return;
+    var heroVisual = $(".hero-visual");
+    var featuredPromo = $("[data-home-featured-empty]", heroVisual);
+    var featuredSection = $$(".section").filter(function (section) {
+      var heading = $("h2", section);
+      return heading && /latest homes/i.test(heading.textContent);
+    })[0];
+    var grid = featuredSection && $(".grid-cards", featuredSection);
+    var empty = featuredSection && $("[data-home-listings-empty]", featuredSection);
+    if (grid) {
+      grid.textContent = "";
+      grid.hidden = true;
+    }
     api("/api/listings").then(function (data) {
-      if (!data.listings.length) return;
-      var heroCard = $(".hero-visual .lcard");
-      if (heroCard && heroCard.parentNode) {
-        heroCard.parentNode.replaceChild(makePublicCard(data.listings[0], 0), heroCard);
+      if (data.listings.length && featuredPromo && featuredPromo.parentNode) {
+        featuredPromo.parentNode.replaceChild(makePublicCard(data.listings[0], 0), featuredPromo);
       }
-      var featuredSection = $$(".section").filter(function (section) {
-        var heading = $("h2", section);
-        return heading && /latest homes/i.test(heading.textContent);
-      })[0];
-      var grid = featuredSection && $(".grid-cards", featuredSection);
       if (grid) {
-        grid.textContent = "";
         data.listings.slice(0, 4).forEach(function (item, index) {
           grid.appendChild(makePublicCard(item, index));
         });
+        grid.hidden = data.listings.length === 0;
       }
-    }).catch(showError);
+      if (empty) {
+        renderText(empty, "No homes are currently listed. Check back soon.");
+        empty.hidden = data.listings.length > 0;
+      }
+    }).catch(function (error) {
+      if (empty) {
+        renderText(empty, "Live listings are temporarily unavailable. Please try again shortly.");
+        empty.hidden = false;
+      }
+      showError(error);
+    });
   }
 
   function initListingDetail() {
     var form = $('form[data-api-form="inspection"]');
     var id = params.get("id");
     if (!form) return;
-    initPhotoCarousel($(".gallery"));
     if (!id) {
-      var defaultLocation = $(".map figcaption");
-      initDirections(defaultLocation
-        ? defaultLocation.textContent.replace(/^Approximate area:\s*/i, "")
-        : "Ungwan Boro, Kaduna");
       return;
     }
     api("/api/listings/" + encodeURIComponent(id)).then(function (data) {
@@ -842,7 +1354,19 @@
       }
       var date = $('input[name="date"]', form);
       if (date) date.min = new Date().toISOString().slice(0, 10);
-    }).catch(showError);
+      var livePage = $("[data-live-listing-page]");
+      var emptyState = $("[data-listing-empty-state]");
+      if (livePage) livePage.hidden = false;
+      if (emptyState) emptyState.hidden = true;
+      document.title = listing.title + " | Kofa";
+    }).catch(function (error) {
+      var emptyState = $("[data-listing-empty-state]");
+      renderText(emptyState, error.status === 404
+        ? "This home is no longer available. Browse current listings to find another."
+        : "We could not load this home. Please try again later.");
+      if (emptyState) emptyState.hidden = false;
+      showError(error);
+    });
   }
 
   function initAgentProfile() {
@@ -1031,6 +1555,7 @@
   function initDashboards() {
     if (isDemoAccount) return;
     if (location.pathname === "/tenant/index.html") {
+      initTenantOverviewPanels();
       api("/api/tenant/overview").then(function (data) {
         renderText($("[data-tenant-saved-count]"), data.saved_homes);
         renderText($("[data-tenant-inspection-count]"), data.upcoming_inspections);
@@ -1043,15 +1568,50 @@
         renderText($("[data-landlord-pool-count]"), data.in_pool);
         renderText($("[data-landlord-published-count]"), data.published);
         renderText($("[data-landlord-rent-received]"), naira(data.rent_received));
-        renderText($(".side-user span"), data.properties + (data.properties === 1 ? " property" : " properties"));
+        renderText($("[data-landlord-rented-count]"), data.rented);
+        renderText($("[data-landlord-other-count]"), data.other);
+        renderText($("[data-landlord-total-label]"), data.properties + (data.properties === 1 ? " property" : " properties"));
+        renderText($("[data-landlord-pool-legend]"), data.in_pool);
+        renderText($("[data-landlord-published-legend]"), data.published);
+        var statusSegments = [
+          ["[data-landlord-pool-segment]", data.in_pool],
+          ["[data-landlord-published-segment]", data.published],
+          ["[data-landlord-rented-segment]", data.rented],
+          ["[data-landlord-other-segment]", data.other]
+        ];
+        statusSegments.forEach(function (entry) {
+          var segment = $(entry[0]);
+          if (segment) segment.style.width = data.properties
+            ? (entry[1] / data.properties * 100) + "%"
+            : "0%";
+        });
+        var statusBar = $(".landlord-status-bar");
+        if (statusBar) {
+          statusBar.setAttribute("aria-label", "Portfolio status: " + data.in_pool + " in agent pool, " +
+            data.published + " published, " + data.rented + " rented, " + data.other + " other");
+        }
+        var sideSummary = $(".side-user span");
+        if (sideSummary) {
+          renderText(sideSummary, data.properties + (data.properties === 1 ? " property" : " properties"));
+        }
+        var propertyGrid = $("[data-landlord-property-grid]");
+        if (propertyGrid) {
+          propertyGrid.textContent = "";
+          data.recent_properties.forEach(function (property) {
+            propertyGrid.appendChild(makeLandlordPropertyCard(property));
+          });
+        }
+        var emptyProperties = $("[data-landlord-properties-empty]");
+        if (emptyProperties) emptyProperties.hidden = data.recent_properties.length > 0;
       }).catch(showError);
     }
     if (/^\/agent\//.test(location.pathname)) {
       api("/api/agent/overview").then(function (data) {
-        var badge = $('.side-nav a[href="inspections.html"] .badge');
+        var badge = $("[data-agent-inspection-badge]");
         if (badge) {
           renderText(badge, data.new_inspections);
           badge.hidden = data.new_inspections === 0;
+          badge.setAttribute("aria-label", data.new_inspections + " pending inspection requests");
         }
         if (location.pathname === "/agent/index.html") {
           renderText($("[data-agent-listing-count]"), data.live_listings);
@@ -1060,6 +1620,7 @@
           renderText($("[data-agent-released-commission]"), naira(data.commission_released));
         }
       }).catch(showError);
+      if (location.pathname === "/agent/index.html") initAgentOverviewPanels();
     }
   }
 
@@ -1689,9 +2250,8 @@
         complaintsBadge.hidden = data.reports_open === 0;
       }
       if (location.pathname !== "/admin/index.html") return;
-      var stats = $$(".stats .stat .v");
-      [data.users, data.agents_pending, data.listings_published, data.reports_open].forEach(function (value, index) {
-        renderText(stats[index], value);
+      $$("[data-admin-stat]").forEach(function (stat) {
+        renderText(stat, data[stat.dataset.adminStat]);
       });
       renderText($("[data-deletion-request-count]"), data.deletion_requests_pending);
       var deletionNotice = $("[data-deletion-request-notice]");
@@ -1817,11 +2377,18 @@
           cell(row, "Agent");
           cell(row, user.property_state || "—");
           cell(row, formatDate(new Date(user.created_at + "Z")));
-          cell(row, "Pending review");
+          cell(row, user.has_id_document ? "Ready for review" : "Identity required");
           var actions = document.createElement("td");
           actions.className = "actions";
-          if (user.has_id_document) actions.appendChild(agentIdActionLink(user.id));
-          actions.appendChild(actionLink("Approve", "approve-user", user.id, "btn btn-plate btn-sm"));
+          if (user.has_id_document) {
+            actions.appendChild(agentIdActionLink(user.id));
+            actions.appendChild(actionLink("Approve", "approve-user", user.id, "btn btn-plate btn-sm"));
+          } else {
+            var identityRequired = document.createElement("span");
+            identityRequired.className = "chip chip-amber";
+            identityRequired.textContent = "Identity required";
+            actions.appendChild(identityRequired);
+          }
           actions.appendChild(actionLink("Reject", "reject-user", user.id, "btn btn-danger btn-sm"));
           row.appendChild(actions);
           tbody.appendChild(row);
@@ -1871,7 +2438,14 @@
             } else if (user.status === "suspended" || user.status === "rejected") {
               actions.appendChild(actionLink("Restore", "restore-user", user.id));
             } else if (user.status === "pending") {
-              actions.appendChild(actionLink("Approve", "approve-user", user.id, "btn btn-plate btn-sm"));
+              if (user.role !== "agent" || user.has_id_document) {
+                actions.appendChild(actionLink("Approve", "approve-user", user.id, "btn btn-plate btn-sm"));
+              } else {
+                var identityRequired = document.createElement("span");
+                identityRequired.className = "chip chip-amber";
+                identityRequired.textContent = "Identity required";
+                actions.appendChild(identityRequired);
+              }
               actions.appendChild(actionLink("Reject", "reject-user", user.id, "btn btn-danger btn-sm"));
             }
             row.appendChild(actions);
@@ -2192,7 +2766,7 @@
     if (dashboardPath) {
       document.body.classList.add("dashboard-theme", "dashboard-theme-" + dashboardPath[1]);
     }
-    if (/^\/(tenant|landlord|agent)\//.test(location.pathname)) {
+    if (/^\/(admin|tenant|landlord|agent)\//.test(location.pathname)) {
       document.body.classList.add("workspace-loading");
     }
     var notice = sessionStorage.getItem("kofa.notice");
@@ -2201,8 +2775,8 @@
       toast(notice);
     }
     initUserProfile().then(function (user) {
-      if (/^\/(tenant|landlord|agent)\//.test(location.pathname) && !user) return;
-      initRoleUpload();
+      if (/^\/(admin|tenant|landlord|agent)\//.test(location.pathname) && !user) return;
+      initNotifications();
       initPublicNavigation();
       initPaymentComingSoon();
       initApiForms();

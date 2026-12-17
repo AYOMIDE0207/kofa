@@ -10,7 +10,12 @@ const { checkDatabase } = require("./postgres");
 const { verifyBuckets } = require("./storage");
 const { db } = require("./db");
 const PostgresSessionStore = require("./session-store-postgres");
-const { currentUser, requireRole, requireSameOrigin } = require("./middleware");
+const {
+  currentUser,
+  requireAgentWorkspace,
+  requireRole,
+  requireSameOrigin
+} = require("./middleware");
 const publicRoutes = require("./routes/public");
 const adminRoutes = require("./routes/admin");
 
@@ -60,7 +65,7 @@ app.use("/api/admin", requireRole("admin"), adminRoutes);
 
 app.use("/admin", requireRole("admin"), express.static(path.join(webRoot, "admin")));
 app.use("/admin", (req, res) => res.sendStatus(404));
-app.use("/agent", requireRole("agent"), express.static(path.join(webRoot, "agent")));
+app.use("/agent", requireAgentWorkspace, express.static(path.join(webRoot, "agent")));
 app.use("/agent", (req, res) => res.sendStatus(404));
 app.use("/landlord", requireRole("landlord"), express.static(path.join(webRoot, "landlord")));
 app.use("/landlord", (req, res) => res.sendStatus(404));

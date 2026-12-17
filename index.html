@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Sans:wght@400..700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="css/style.css" />
@@ -183,6 +183,7 @@
       <section class="hero">
         <div class="container hero-grid">
           <div>
+            <p class="home-eyebrow">Rent with a little more confidence</p>
             <h1>Every listing carries a registered agent's name.</h1>
             <p class="lead">
               Kofa only shows homes that verified agents have published. Search,
@@ -231,58 +232,17 @@
             </form>
           </div>
           <div class="hero-visual">
-            <article class="lcard">
-              <div
-                class="photo p1"
-                role="img"
-                aria-label="Front of 2-bedroom flat in Ungwan Boro"
-              ></div>
-              <button
-                class="save"
-                type="button"
-                aria-label="Save this home"
-                aria-pressed="false"
-              >
-                <svg class="i" aria-hidden="true" focusable="false">
-                  <use href="#i-heart" />
-                </svg>
-              </button>
-              <div class="lcard-body">
-                <p class="price">₦1,100,000 <small>a year</small></p>
-                <h3>
-                  <a href="listing.html">2-bedroom flat in Ungwan Boro</a>
-                </h3>
-                <p class="loc">
-                  <svg class="i" aria-hidden="true" focusable="false">
-                    <use href="#i-pin" />
-                  </svg>
-                  Ungwan Boro, Kaduna
-                </p>
-                <ul class="facts">
-                  <li>
-                    <svg class="i" aria-hidden="true" focusable="false">
-                      <use href="#i-bed" />
-                    </svg>
-                    2 beds
-                  </li>
-                  <li>
-                    <svg class="i" aria-hidden="true" focusable="false">
-                      <use href="#i-bath" />
-                    </svg>
-                    2 baths
-                  </li>
-                </ul>
+            <div class="home-feature-promo" data-home-featured-empty>
+              <div class="photo p3" role="img" aria-label="Contemporary property exterior"></div>
+              <div>
+                <span>Find a place to call home</span>
+                <strong>Browse homes listed by KOFA account holders.</strong>
+                <a class="btn btn-plate btn-sm" href="listings.html">Explore available homes</a>
               </div>
-              <div class="lcard-foot">
-                <span class="plate" title="Registered agent AGT 0412"
-                  >AGT 0412</span
-                ><a href="agent.html">Abubakar Sadiq</a>
-              </div>
-            </article>
+            </div>
             <div class="plate-note">
               <p>
-                The yellow plate is the agent who answers for this listing. You
-                can see it before you call anyone.
+                Review the registered agent details on every live listing.
               </p>
             </div>
           </div>
@@ -295,7 +255,8 @@
             <h2>Latest homes from agents</h2>
             <a class="btn btn-ghost" href="listings.html">See all homes</a>
           </div>
-          <div class="grid-cards">
+          <p class="notice notice-blue" data-home-listings-empty hidden>No homes are currently listed. Check back soon.</p>
+          <div class="grid-cards" data-live-home-listings hidden>
             <article class="lcard">
               <div
                 class="photo p1"

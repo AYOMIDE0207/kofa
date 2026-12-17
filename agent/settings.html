@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Sans:wght@400..700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../css/style.css" />
@@ -166,22 +166,22 @@
               <use href="#i-dash" />
             </svg>
             Overview</a
-          ><a href="pool.html"
+          ><a href="pool.html" data-agent-workspace-only hidden
             ><svg class="i" aria-hidden="true" focusable="false">
               <use href="#i-inbox" />
             </svg>
             Property pool</a
-          ><a href="my-listings.html"
+          ><a href="my-listings.html" data-agent-workspace-only hidden
             ><svg class="i" aria-hidden="true" focusable="false">
               <use href="#i-tag" />
             </svg>
             My listings</a
-          ><a href="inspections.html"
+          ><a href="inspections.html" data-agent-workspace-only hidden
             ><svg class="i" aria-hidden="true" focusable="false">
               <use href="#i-calendar" />
             </svg>
-            Inspections<span class="badge">2</span></a
-          ><a href="commissions.html"
+            Inspections<span class="badge" data-agent-inspection-badge aria-label="Pending inspection requests" hidden></span></a
+          ><a href="commissions.html" data-agent-workspace-only hidden
             ><svg class="i" aria-hidden="true" focusable="false">
               <use href="#i-wallet" />
             </svg>
@@ -211,7 +211,7 @@
           </div>
         </div>
         <div class="cols">
-          <form class="card profile-form" action="#" method="post">
+          <form class="card profile-form" action="/api/auth/profile" method="post" data-api-form="profile">
             <h2>Your details</h2>
             <div class="row">
               <div class="field">
@@ -244,27 +244,6 @@
                 autocomplete="email"
               />
             </div>
-            <h2 class="mt-2">Change password</h2>
-            <div class="row">
-              <div class="field">
-                <label for="pw1">New password</label
-                ><input
-                  id="pw1"
-                  name="password"
-                  type="password"
-                  autocomplete="new-password"
-                />
-              </div>
-              <div class="field">
-                <label for="pw2">Confirm new password</label
-                ><input
-                  id="pw2"
-                  name="password2"
-                  type="password"
-                  autocomplete="new-password"
-                />
-              </div>
-            </div>
             <div class="form-actions">
               <button class="btn" type="submit">Save changes</button>
             </div>
@@ -289,9 +268,37 @@
                 </p>
               </div>
             </div>
-            <div class="card" data-user-only hidden>
+            <div class="card" data-user-only hidden id="verification">
               <h2>Verification</h2>
-              <p class="mb-0 muted">Account status: <strong data-profile-status></strong>.</p>
+              <div class="agent-box">
+                <div class="agent-id">
+                  <span class="plate plate-lg" data-agent-code>AGT 0000</span>
+                  <span class="chip chip-amber" data-agent-verification-badge hidden>Unverified</span>
+                </div>
+                <p class="muted" data-agent-review-status></p>
+                <div class="agent-identity-submitted notice notice-amber" data-agent-id-submitted hidden role="status">
+                  Your identity document is with the Kofa team. Your account remains unverified until an admin approves it.
+                </div>
+                <form class="agent-identity-form" action="/api/agent/verification" method="post" enctype="multipart/form-data" data-api-form="agent-verification" data-agent-identity-needed hidden>
+                  <div class="field">
+                    <label for="agent-id-type">Identity document type</label>
+                    <select id="agent-id-type" name="id_type" required>
+                      <option value="">Select a document type</option>
+                      <option>National ID (NIN)</option>
+                      <option>International passport</option>
+                      <option>Driver's licence</option>
+                      <option>Voter's card</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="agent-id-file">Identity document</label>
+                    <input id="agent-id-file" name="id_file" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" required />
+                    <p class="hint">JPG, PNG, WebP or PDF, up to 5 MB. Only Kofa admins can access this file.</p>
+                  </div>
+                  <button class="btn btn-plate" type="submit">Submit for review</button>
+                </form>
+                <p class="mb-0 muted">Account status: <strong data-profile-status></strong>.</p>
+              </div>
             </div>
           </aside>
         </div>

@@ -15,7 +15,10 @@ const storageAuditClient = createClient(process.env.SUPABASE_URL, process.env.SU
 });
 const testTag = `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
 const testEmail = (name) => `${name}-${testTag}@example.test`;
+let fixtureLandlordId;
+let fixtureAgentId;
 let fixturePropertyId;
+let excludedListingIds = [];
 let testQueue = Promise.resolve();
 function serialTest(name, run) {
   test(name, async (context) => {
@@ -53,13 +56,19 @@ before(async () => {
     INSERT INTO users (name, email, phone, password_hash, role, status)
     VALUES ('Fixture Landlord', ?, 'N/A', ?, 'landlord', 'active')
   `).run(testEmail("fixture-landlord"), landlordHash)));
+  fixtureLandlordId = landlord.lastInsertRowid;
+  const agent = await (await (db.prepare(`
+    INSERT INTO users (name, email, phone, password_hash, role, status)
+    VALUES ('Fixture Agent', ?, 'N/A', ?, 'agent', 'active')
+  `).run(testEmail("fixture-agent"), landlordHash)));
+  fixtureAgentId = agent.lastInsertRowid;
   const property = await (await (db.prepare(`
-    INSERT INTO properties (owner_id, title, type, beds, baths, toilets, description,
+    INSERT INTO properties (agent_id, owner_id, title, type, beds, baths, toilets, description,
                             amenities, state, area, address, rent, public_price, status)
-    VALUES (?, '2-bedroom flat in Ungwan Boro', 'Flat', 2, 2, 2,
+    VALUES (?, ?, ?, 'Flat', 2, 2, 2,
             'Development test listing.', '["water","parking"]', 'Kaduna',
             'Ungwan Boro', 'Private address', 1000000, 1100000, 'published')
-  `).run(landlord.lastInsertRowid)));
+  `).run(fixtureAgentId, landlord.lastInsertRowid, `2-bedroom flat in Ungwan Boro ${testTag}`)));
   fixturePropertyId = property.lastInsertRowid;
   server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
@@ -80,6 +89,7 @@ after(async () => {
     try { return JSON.parse(row.photos || "[]"); } catch { return []; }
   });
   const identityDocuments = testUsers.rows.map((row) => row.id_document);
+  await pool.query("DELETE FROM properties WHERE id = ANY($1::bigint[])", [excludedListingIds]);
   assert.equal(await removeObjects("property-photos", photos), true);
   assert.equal(await removeObjects("agent-ids", identityDocuments), true);
   await pool.query("DELETE FROM property_deletion_requests WHERE owner_id IN (SELECT id FROM users WHERE email LIKE $1)", [`%-${testTag}@example.test`]);
@@ -95,15 +105,59 @@ after(async () => {
 });
 
 serialTest("public listings are served from PostgreSQL", async () => {
+  const demoLandlord = await (db.prepare(`
+    INSERT INTO users (name, email, phone, password_hash, role, status, is_demo)
+    VALUES ('Fixture Demo Landlord', ?, 'N/A', 'not-used', 'landlord', 'active', 1)
+  `).run(testEmail("demo-landlord")));
+  const flaggedDemoProperty = await (db.prepare(`
+    INSERT INTO properties (agent_id, owner_id, title, type, beds, baths, toilets, state, area,
+                            rent, public_price, status, is_demo)
+    VALUES (?, ?, '2-bedroom flat in Ungwan Boro demo fixture', 'Flat', 2, 2, 2,
+            'Kaduna', 'Ungwan Boro', 1000000, 1100000, 'published', 1)
+  `).run(fixtureAgentId, fixtureLandlordId));
+  excludedListingIds.push(flaggedDemoProperty.lastInsertRowid);
+  const demoOwnerProperty = await (db.prepare(`
+    INSERT INTO properties (agent_id, owner_id, title, type, beds, baths, toilets, state, area,
+                            rent, public_price, status)
+    VALUES (?, ?, '2-bedroom flat in Ungwan Boro demo owner', 'Flat', 2, 2, 2,
+            'Kaduna', 'Ungwan Boro', 1000000, 1100000, 'published')
+  `).run(fixtureAgentId, demoLandlord.lastInsertRowid));
+  excludedListingIds.push(demoOwnerProperty.lastInsertRowid);
+  const orphanProperty = await (db.prepare(`
+    INSERT INTO properties (title, type, beds, baths, toilets, state, area,
+                            rent, public_price, status)
+    VALUES ('2-bedroom flat in Ungwan Boro orphan fixture', 'Flat', 2, 2, 2,
+            'Kaduna', 'Ungwan Boro', 1000000, 1100000, 'published')
+  `).run());
+  excludedListingIds.push(orphanProperty.lastInsertRowid);
+  const unassignedProperty = await (db.prepare(`
+    INSERT INTO properties (owner_id, title, type, beds, baths, toilets, state, area,
+                            rent, public_price, status)
+    VALUES (?, '2-bedroom flat in Ungwan Boro unassigned fixture', 'Flat', 2, 2, 2,
+            'Kaduna', 'Ungwan Boro', 1000000, 1100000, 'published')
+  `).run(fixtureLandlordId));
+  excludedListingIds.push(unassignedProperty.lastInsertRowId);
+
   const response = await fetch(`${baseUrl}/api/listings`);
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.ok(body.listings.length >= 1);
   assert.equal(typeof body.listings[0].id, "number");
 
-  const filtered = await fetch(`${baseUrl}/api/listings?beds=2&q=Ungwan%20Boro`);
+  const filtered = await fetch(`${baseUrl}/api/listings?beds=2&q=${encodeURIComponent(testTag)}`);
   assert.equal(filtered.status, 200);
-  assert.equal((await filtered.json()).listings.length, 1);
+  const filteredBody = await filtered.json();
+  assert.equal(filteredBody.listings.length, 1);
+  assert.equal(filteredBody.listings[0].id, fixturePropertyId);
+  for (const propertyId of [
+    flaggedDemoProperty.lastInsertRowid,
+    demoOwnerProperty.lastInsertRowid,
+    orphanProperty.lastInsertRowid,
+    unassignedProperty.lastInsertRowid
+  ]) {
+    const hiddenProperty = await fetch(`${baseUrl}/api/listings/${propertyId}`);
+    assert.equal(hiddenProperty.status, 404);
+  }
 });
 
 serialTest("login page does not expose quick access links", async () => {
@@ -120,6 +174,55 @@ serialTest("sign-in and sign-up provide accessible password visibility toggles",
     const html = await response.text();
     assert.match(html, /type="password"/);
     assert.match(html, /type="button"[\s\S]*?aria-label="Show password"[\s\S]*?aria-pressed="false"[\s\S]*?data-password-toggle/);
+  }
+  const loginHtml = await (await fetch(`${baseUrl}/login.html`)).text();
+  assert.match(loginHtml, /href="forgot-password\.html">Forgot password\?/);
+  assert.match(loginHtml, /class="btn btn-plate btn-block" type="submit">Log in/);
+  for (const page of ["forgot-password.html", "reset-password.html"]) {
+    assert.equal((await fetch(`${baseUrl}/${page}`)).status, 200);
+  }
+  const registrationHtml = await (await fetch(`${baseUrl}/register.html`)).text();
+  assert.doesNotMatch(registrationHtml, /upload your identity|unverified until|identity document/i);
+  const expectedFonts = /fonts\.googleapis\.com\/css2\?family=DM\+Sans:[^"]+family=Space\+Grotesk:/;
+  for (const directory of ["..", "../admin", "../agent", "../landlord", "../tenant"]) {
+    const root = path.join(__dirname, directory);
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith(".html")) continue;
+      const page = path.join(directory, entry.name);
+      const html = fs.readFileSync(path.join(root, entry.name), "utf8");
+      assert.match(html, expectedFonts, `${page} does not load the KOFA font system.`);
+    }
+  }
+  const sharedStyles = fs.readFileSync(path.join(__dirname, "..", "css", "style.css"), "utf8");
+  assert.match(sharedStyles, /--font-display:\s*"Space Grotesk"/);
+  assert.match(sharedStyles, /--font:\s*"DM Sans"/);
+  for (const role of ["admin", "agent", "landlord", "tenant"]) {
+    const settings = fs.readFileSync(path.join(__dirname, "..", role, "settings.html"), "utf8");
+    assert.doesNotMatch(settings, /Change password|name="password2"/i);
+  }
+});
+
+serialTest("password recovery reports when SMTP is not configured", async () => {
+  const keys = ["APP_URL", "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"];
+  const previous = {};
+  keys.forEach((key) => { previous[key] = process.env[key]; });
+  process.env.APP_URL = baseUrl;
+  ["SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"].forEach((key) => {
+    delete process.env[key];
+  });
+  try {
+    const response = await fetch(`${baseUrl}/api/auth/forgot-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: testEmail("unknown-reset") })
+    });
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /Password recovery is not available/);
+  } finally {
+    keys.forEach((key) => {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    });
   }
 });
 
@@ -150,6 +253,14 @@ serialTest("admin HTML and APIs are isolated from anonymous visitors", async () 
 });
 
 serialTest("registration creates a session but cannot grant admin access", async () => {
+  const loginPage = await (await fetch(`${baseUrl}/login.html`)).text();
+  const registrationPage = await (await fetch(`${baseUrl}/register.html`)).text();
+  [loginPage, registrationPage].forEach((html) => {
+    assert.match(html, /<button(?=[^>]*data-password-toggle)[^>]*>\s*<svg/);
+    assert.doesNotMatch(html, /data-password-toggle[\s\S]{0,300}>Show<\/button>/);
+  });
+  assert.doesNotMatch(registrationPage, /name="id_file"|name="id_type"/);
+
   const response = await fetch(`${baseUrl}/api/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -177,6 +288,30 @@ serialTest("registration creates a session but cannot grant admin access", async
     upcoming_inspections: 0,
     payments_due: 0
   });
+  const tenantNotifications = await fetch(`${baseUrl}/api/notifications`, {
+    headers: { Cookie: tenantCookie }
+  });
+  assert.equal(tenantNotifications.status, 200);
+  assert.ok(Array.isArray((await tenantNotifications.json()).notifications));
+  const landlordRegistration = await fetch(`${baseUrl}/api/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Forwarded-For": "198.51.100.42" },
+    body: JSON.stringify({
+      name: "Notification Landlord",
+      email: testEmail("notification-landlord"),
+      phone: "08030000009",
+      password: "A-strong-test-password",
+      role: "landlord",
+      terms: "on"
+    })
+  });
+  assert.equal(landlordRegistration.status, 201);
+  const landlordCookie = landlordRegistration.headers.get("set-cookie").split(";")[0];
+  const landlordNotifications = await fetch(`${baseUrl}/api/notifications`, {
+    headers: { Cookie: landlordCookie }
+  });
+  assert.equal(landlordNotifications.status, 200);
+  assert.ok(Array.isArray((await landlordNotifications.json()).notifications));
 
   const paymentInitialization = await fetch(`${baseUrl}/api/payments/initialize`, {
     method: "POST",
@@ -260,6 +395,32 @@ serialTest("registration creates a session but cannot grant admin access", async
     headers: { Cookie: tenantCookie }
   });
   assert.equal((await profileResponse.json()).user.name, "Test Tenant");
+
+  const profileUpdate = await fetch(`${baseUrl}/api/auth/profile`, {
+    method: "PATCH",
+    headers: { Cookie: tenantCookie, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: "Updated Test Tenant",
+      email: testEmail("tenant"),
+      phone: "08030000001"
+    })
+  });
+  assert.equal(profileUpdate.status, 200);
+  assert.equal((await profileUpdate.json()).user.name, "Updated Test Tenant");
+  const updatedProfile = await fetch(`${baseUrl}/api/auth/me`, {
+    headers: { Cookie: tenantCookie }
+  });
+  assert.equal((await updatedProfile.json()).user.name, "Updated Test Tenant");
+
+  const invalidProfileUpdate = await fetch(`${baseUrl}/api/auth/profile`, {
+    method: "PATCH",
+    headers: { Cookie: tenantCookie, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: " ", email: testEmail("tenant"), phone: "08030000001" })
+  });
+  assert.equal(invalidProfileUpdate.status, 400);
+  assert.equal((await (await fetch(`${baseUrl}/api/auth/me`, {
+    headers: { Cookie: tenantCookie }
+  })).json()).user.name, "Updated Test Tenant");
 
   const adminResponse = await fetch(`${baseUrl}/api/admin/overview`, {
     headers: { Cookie: tenantCookie }
@@ -373,23 +534,123 @@ serialTest("an active admin can open the separate workspace and admin API", asyn
     password: "A-strong-test-password",
     role: "agent",
     terms: "on",
-    property_state: "Kaduna",
-    id_type: "National ID"
+    property_state: "Kaduna"
   }).forEach(([key, value]) => agentRegistration.set(key, value));
-  agentRegistration.append("id_file", new Blob([identityImage], { type: "image/png" }), "agent-id.png");
   const agentRegistrationResponse = await fetch(`${baseUrl}/api/auth/register`, {
     method: "POST",
     headers: { "X-Forwarded-For": "198.51.100.41" },
     body: agentRegistration
   });
   assert.equal(agentRegistrationResponse.status, 201);
+  const pendingAgentCookie = agentRegistrationResponse.headers.get("set-cookie").split(";")[0];
   (await (db.prepare(`
     INSERT INTO reports (name, contact, message)
     VALUES ('Test Reporter', '${testEmail("reporter")}', 'The property details need review.')
   `).run()));
+  const adminPassword = "A-strong-test-password";
+  const adminHash = await bcrypt.hash(adminPassword, 4);
+  await db.prepare(`
+    INSERT INTO users (name, email, phone, password_hash, role, status)
+    VALUES ('Notification Admin', ?, '08030000010', ?, 'admin', 'active')
+  `).run(testEmail("notification-admin"), adminHash);
+  const adminLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Forwarded-For": "198.51.100.43" },
+    body: JSON.stringify({ login: testEmail("notification-admin"), password: adminPassword })
+  });
+  assert.equal(adminLogin.status, 200);
+  const adminCookie = adminLogin.headers.get("set-cookie").split(";")[0];
+  const adminNotifications = await fetch(`${baseUrl}/api/notifications`, {
+    headers: { Cookie: adminCookie }
+  });
+  assert.equal(adminNotifications.status, 200);
+  const adminNotificationItems = (await adminNotifications.json()).notifications;
+  assert.ok(adminNotificationItems.some((item) => item.id.startsWith("agent:")));
+  assert.ok(adminNotificationItems.some((item) => item.id.startsWith("report:")));
   const pendingAgentId = (await (db.prepare("SELECT id FROM users WHERE email = ?")
     .get(testEmail("pending-agent")))).id;
+  assert.equal((await (db.prepare("SELECT id_document FROM users WHERE id = ?")
+    .get(pendingAgentId))).id_document, null);
   assert.equal((await fetch(`${baseUrl}/api/agents/${pendingAgentId}`)).status, 404);
+  const pendingProfile = await fetch(`${baseUrl}/api/auth/me`, {
+    headers: { Cookie: pendingAgentCookie }
+  });
+  const pendingUser = (await pendingProfile.json()).user;
+  assert.equal(pendingUser.status, "pending");
+  assert.equal(pendingUser.has_id_document, false);
+  assert.equal(Object.prototype.hasOwnProperty.call(pendingUser, "id_document"), false);
+  const pendingAgentNotifications = await fetch(`${baseUrl}/api/notifications`, {
+    headers: { Cookie: pendingAgentCookie }
+  });
+  assert.ok((await pendingAgentNotifications.json()).notifications
+    .some((notification) => notification.id === "agent:verification"));
+  assert.equal((await fetch(`${baseUrl}/agent/index.html`, {
+    headers: { Cookie: pendingAgentCookie }
+  })).status, 200);
+  assert.equal((await fetch(`${baseUrl}/agent/settings.html`, {
+    headers: { Cookie: pendingAgentCookie }
+  })).status, 200);
+  for (const page of [
+    "index.html", "pool.html", "my-listings.html", "inspections.html",
+    "commissions.html", "settings.html"
+  ]) {
+    assert.equal((await fetch(`${baseUrl}/agent/${page}`, {
+      headers: { Cookie: pendingAgentCookie }
+    })).status, 200);
+  }
+  const pendingOverview = await fetch(`${baseUrl}/api/agent/overview`, {
+    headers: { Cookie: pendingAgentCookie }
+  });
+  assert.equal(pendingOverview.status, 200);
+  assert.equal(typeof (await pendingOverview.json()).live_listings, "number");
+  const pendingPool = await fetch(`${baseUrl}/api/agent/pool`, {
+    headers: { Cookie: pendingAgentCookie }
+  });
+  assert.equal(pendingPool.status, 200);
+  assert.ok(Array.isArray((await pendingPool.json()).properties));
+  assert.equal((await fetch(`${baseUrl}/api/agent/commissions`, {
+    headers: { Cookie: pendingAgentCookie }
+  })).status, 200);
+  assert.equal((await fetch(`${baseUrl}/api/agent/properties`, {
+    headers: { Cookie: pendingAgentCookie }
+  })).status, 200);
+  assert.equal((await fetch(`${baseUrl}/api/inspections`, {
+    headers: { Cookie: pendingAgentCookie }
+  })).status, 200);
+  const pendingPublish = await fetch(`${baseUrl}/api/agent/properties/999999/publish`, {
+    method: "POST",
+    headers: { Cookie: pendingAgentCookie, "Content-Type": "application/json" },
+    body: JSON.stringify({})
+  });
+  assert.equal(pendingPublish.status, 403);
+  assert.equal((await pendingPublish.json()).code, "AGENT_VERIFICATION_REQUIRED");
+  const prematureApproval = await fetch(`${baseUrl}/api/admin/users/${pendingAgentId}/status`, {
+    method: "PATCH",
+    headers: { Cookie: cookie, "Content-Type": "application/json" },
+    body: JSON.stringify({ status: "active" })
+  });
+  assert.equal(prematureApproval.status, 409);
+
+  const identitySubmission = new FormData();
+  identitySubmission.set("id_type", "National ID (NIN)");
+  identitySubmission.append("id_file", new Blob([identityImage], { type: "image/png" }), "agent-id.png");
+  const identitySubmissionResponse = await fetch(`${baseUrl}/api/agent/verification`, {
+    method: "POST",
+    headers: { Cookie: pendingAgentCookie },
+    body: identitySubmission
+  });
+  assert.equal(identitySubmissionResponse.status, 200);
+  assert.equal((await identitySubmissionResponse.json()).user.has_id_document, true);
+  assert.equal((await fetch(`${baseUrl}/api/agent/overview`, {
+    headers: { Cookie: pendingAgentCookie }
+  })).status, 200);
+  assert.equal((await fetch(`${baseUrl}/api/agent/properties/999999/publish`, {
+    method: "POST",
+    headers: { Cookie: pendingAgentCookie, "Content-Type": "application/json" },
+    body: JSON.stringify({})
+  })).status, 403);
+  assert.match((await (db.prepare("SELECT id_document FROM users WHERE id = ?")
+    .get(pendingAgentId))).id_document, /^[0-9a-f-]{36}\.png$/i);
 
   const updatedOverview = await fetch(`${baseUrl}/api/admin/overview`, { headers: { Cookie: cookie } });
   const updatedData = await updatedOverview.json();
@@ -433,10 +694,6 @@ serialTest("an active admin can open the separate workspace and admin API", asyn
   assert.equal(idDocument.headers.get("content-type"), "image/png");
   const storedIdentityFilename = (await (db.prepare("SELECT id_document FROM users WHERE id = ?")
     .get(pendingAgentId))).id_document;
-  assert.equal(await removeObjects("agent-ids", [storedIdentityFilename]), true);
-  assert.equal((await fetch(`${baseUrl}/api/admin/users/${pendingAgentId}/id-document`, {
-    headers: { Cookie: cookie }
-  })).status, 404, "Removed private identity documents must no longer be served.");
 
   const approval = await fetch(`${baseUrl}/api/admin/users/${pendingAgentId}/status`, {
     method: "PATCH",
@@ -448,6 +705,13 @@ serialTest("an active admin can open the separate workspace and admin API", asyn
   const reviewedData = await reviewedOverview.json();
   assert.equal(reviewedData.agents_pending, 0);
   assert.deepEqual(reviewedData.pending_agent_preview, []);
+  assert.equal((await fetch(`${baseUrl}/api/agent/overview`, {
+    headers: { Cookie: pendingAgentCookie }
+  })).status, 200);
+  assert.equal(await removeObjects("agent-ids", [storedIdentityFilename]), true);
+  assert.equal((await fetch(`${baseUrl}/api/admin/users/${pendingAgentId}/id-document`, {
+    headers: { Cookie: cookie }
+  })).status, 404, "Removed private identity documents must no longer be served.");
   (await (db.prepare(`
     INSERT INTO properties (agent_id, title, type, state, area, address, rent, status)
     VALUES (?, 'Completed rental', 'Flat', 'Kaduna', 'Test area', 'Test address', 900000, 'rented')
@@ -503,8 +767,11 @@ serialTest("landlord upload, agent publishing, and tenant inspection persist", a
     properties: 0,
     in_pool: 0,
     published: 0,
+    rented: 0,
+    other: 0,
     rent_received: 0,
-    rent_pending: 0
+    rent_pending: 0,
+    recent_properties: []
   });
   const landlordPayments = await fetch(`${baseUrl}/api/landlord/payments`, {
     headers: { Cookie: landlordCookie }
@@ -589,6 +856,14 @@ serialTest("landlord upload, agent publishing, and tenant inspection persist", a
   });
   assert.equal(upload.status, 201);
   const propertyId = (await upload.json()).property.id;
+  const landlordOverviewAfterUpload = await fetch(`${baseUrl}/api/landlord/overview`, {
+    headers: { Cookie: landlordCookie }
+  });
+  const landlordOverviewData = await landlordOverviewAfterUpload.json();
+  assert.equal(landlordOverviewData.properties, 1);
+  assert.equal(landlordOverviewData.in_pool, 1);
+  assert.equal(landlordOverviewData.recent_properties[0].id, propertyId);
+  assert.equal(landlordOverviewData.recent_properties[0].photos.length, 1);
   const landlordManageProperty = await fetch(`${baseUrl}/api/landlord/properties/${propertyId}`, {
     headers: { Cookie: landlordCookie }
   });

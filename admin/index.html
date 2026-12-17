@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Sans:wght@400..700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../css/style.css" />
@@ -204,26 +204,41 @@
         </div>
       </aside>
       <main class="app-main" id="main">
+        <div class="workspace-overview">
         <div class="page-head">
           <div>
             <h1>Platform overview</h1>
             <p>What needs your attention today.</p>
           </div>
         </div>
+        <section class="workspace-banner workspace-banner-admin">
+          <div class="workspace-banner-copy">
+            <span class="workspace-kicker">Platform management</span>
+            <h2>Every important signal, in one place.</h2>
+            <p>Bring approvals, account activity and property oversight together in one clear workspace.</p>
+            <a class="btn btn-plate" href="users-pending.html">Review agent applications</a>
+          </div>
+          <div class="workspace-banner-photo photo p6" role="img" aria-label="Contemporary residential property"></div>
+        </section>
         <div class="stats">
           <div class="stat">
-            <span class="l">Users</span><span class="v">0</span>
+            <span class="stat-icon tone-blue"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-users" /></svg></span>
+            <span class="l">Registered users</span><span class="v" data-admin-stat="users">—</span>
           </div>
           <div class="stat">
+            <span class="stat-icon tone-violet"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-inbox" /></svg></span>
             <span class="l">Agents waiting for review</span
-            ><span class="v">—</span>
+            ><span class="v" data-admin-stat="agents_pending">—</span>
           </div>
           <div class="stat">
-            <span class="l">Published listings</span><span class="v">0</span>
+            <span class="stat-icon tone-cyan"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-building" /></svg></span>
+            <span class="l">Published listings</span><span class="v" data-admin-stat="listings_published">—</span>
           </div>
           <div class="stat">
-            <span class="l">Open complaints</span><span class="v">0</span>
+            <span class="stat-icon tone-rose"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-flag" /></svg></span>
+            <span class="l">Open complaints</span><span class="v" data-admin-stat="reports_open">—</span>
           </div>
+        </div>
         </div>
         <div class="notice notice-amber" data-deletion-request-notice hidden>
           <p>
@@ -263,6 +278,15 @@
             <ul class="rows" data-admin-recent-properties></ul>
           </section>
         </div>
+        <nav class="workspace-quick-actions card" aria-label="Admin quick actions">
+          <div class="card-head"><h2>Quick actions</h2></div>
+          <div class="workspace-action-grid">
+            <a class="workspace-action" href="users.html"><span class="action-icon tone-blue"><svg class="i" aria-hidden="true"><use href="#i-users" /></svg></span><span><strong>Manage users</strong><small>Accounts and access</small></span><span aria-hidden="true">→</span></a>
+            <a class="workspace-action" href="users-pending.html"><span class="action-icon tone-violet"><svg class="i" aria-hidden="true"><use href="#i-check" /></svg></span><span><strong>Agent approvals</strong><small>Review registrations</small></span><span aria-hidden="true">→</span></a>
+            <a class="workspace-action" href="properties.html"><span class="action-icon tone-cyan"><svg class="i" aria-hidden="true"><use href="#i-building" /></svg></span><span><strong>Properties</strong><small>Platform listings</small></span><span aria-hidden="true">→</span></a>
+            <a class="workspace-action" href="complaints.html"><span class="action-icon tone-rose"><svg class="i" aria-hidden="true"><use href="#i-flag" /></svg></span><span><strong>Complaints</strong><small>Review reports</small></span><span aria-hidden="true">→</span></a>
+          </div>
+        </nav>
       </main>
     </div>
     <script src="../js/main.js" defer></script>
