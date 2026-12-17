@@ -848,7 +848,9 @@ serialTest("landlord upload, agent publishing, and tenant inspection persist", a
     body: invalidUploadForm
   });
   assert.equal(invalidUpload.status, 400, "Image uploads must be validated from their contents.");
-  uploadForm.append("photos", new Blob([testPhoto], { type: "image/png" }), "test-home.png");
+  for (let index = 0; index < 11; index += 1) {
+    uploadForm.append("photos", new Blob([testPhoto], { type: "image/png" }), `test-room-${index}.png`);
+  }
   const upload = await fetch(`${baseUrl}/api/properties`, {
     method: "POST",
     headers: { Cookie: landlordCookie },
@@ -863,12 +865,12 @@ serialTest("landlord upload, agent publishing, and tenant inspection persist", a
   assert.equal(landlordOverviewData.properties, 1);
   assert.equal(landlordOverviewData.in_pool, 1);
   assert.equal(landlordOverviewData.recent_properties[0].id, propertyId);
-  assert.equal(landlordOverviewData.recent_properties[0].photos.length, 1);
+  assert.equal(landlordOverviewData.recent_properties[0].photos.length, 11);
   const landlordManageProperty = await fetch(`${baseUrl}/api/landlord/properties/${propertyId}`, {
     headers: { Cookie: landlordCookie }
   });
   const landlordManageData = (await landlordManageProperty.json()).property;
-  assert.equal(landlordManageData.photos.length, 1);
+  assert.equal(landlordManageData.photos.length, 11);
   assert.match(landlordManageData.photos[0], /^\/api\/media\//);
   assert.equal((await fetch(`${baseUrl}${landlordManageData.photos[0]}`)).status, 404,
     "Unpublished property photos must stay behind the existing access check.");
@@ -933,7 +935,7 @@ serialTest("landlord upload, agent publishing, and tenant inspection persist", a
   assert.equal(pool.status, 200);
   const poolProperty = (await pool.json()).properties.find((property) => property.id === propertyId);
   assert.equal(poolProperty.owner_name, "Test Landlord");
-  assert.equal(poolProperty.photos.length, 1);
+  assert.equal(poolProperty.photos.length, 11);
   const uploadedPhoto = await fetch(`${baseUrl}${poolProperty.photos[0]}`, {
     headers: { Cookie: agentCookie }
   });

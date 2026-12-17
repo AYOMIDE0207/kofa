@@ -543,6 +543,117 @@
     });
   }
 
+  function initPropertyPhotoSelection() {
+    var form = $('form[data-api-form="property"]');
+    if (!form) return;
+    var input = $("[data-property-photo-input]", form);
+    var selection = $("[data-property-photo-selection]", form);
+    var count = $("[data-property-photo-count]", form);
+    var list = $("[data-property-photo-list]", form);
+    var status = $("[data-property-photo-status]", form);
+    var clearButton = $("[data-clear-property-photos]", form);
+    if (!input || !selection || !count || !list || !status || !clearButton) return;
+
+    var selectedPhotos = [];
+    var previewUrls = new Map();
+    function photoCountText() {
+      return selectedPhotos.length + (selectedPhotos.length === 1 ? " photo selected" : " photos selected");
+    }
+
+    function releasePreview(file) {
+      var previewUrl = previewUrls.get(file);
+      if (!previewUrl) return;
+      URL.revokeObjectURL(previewUrl);
+      previewUrls.delete(file);
+    }
+
+    function renderSelection() {
+      count.textContent = photoCountText();
+      selection.hidden = selectedPhotos.length === 0;
+      clearButton.hidden = selectedPhotos.length === 0;
+      list.textContent = "";
+      selectedPhotos.forEach(function (file, index) {
+        var item = document.createElement("li");
+        item.className = "landlord-photo-item";
+        var image = document.createElement("img");
+        image.alt = "Preview of " + file.name;
+        image.src = previewUrls.get(file);
+        var footer = document.createElement("div");
+        footer.className = "landlord-photo-item-footer";
+        var filename = document.createElement("span");
+        filename.className = "landlord-photo-filename";
+        filename.textContent = file.name;
+        var removeButton = document.createElement("button");
+        removeButton.type = "button";
+        removeButton.className = "landlord-photo-remove";
+        removeButton.textContent = "×";
+        removeButton.setAttribute("aria-label", "Remove " + file.name);
+        removeButton.addEventListener("click", function () {
+          releasePreview(file);
+          selectedPhotos.splice(index, 1);
+          renderSelection();
+          status.textContent = file.name + " removed. " + photoCountText() + ".";
+          status.hidden = false;
+        });
+        footer.appendChild(filename);
+        item.appendChild(image);
+        item.appendChild(footer);
+        item.appendChild(removeButton);
+        list.appendChild(item);
+      });
+    }
+
+    input.addEventListener("change", function () {
+      var chosen = Array.prototype.slice.call(input.files || []);
+      if (!chosen.length) return;
+      var existing = selectedPhotos.slice();
+      var additions = chosen.filter(function (file, index) {
+        var duplicate = existing.concat(chosen.slice(0, index)).some(function (selected) {
+          return selected.name === file.name && selected.size === file.size &&
+            selected.lastModified === file.lastModified;
+        });
+        return !duplicate;
+      });
+      additions.forEach(function (file) {
+        selectedPhotos.push(file);
+        previewUrls.set(file, URL.createObjectURL(file));
+      });
+      input.value = "";
+      renderSelection();
+
+      var message = additions.length
+        ? "Added " + additions.length + (additions.length === 1 ? " photo. " : " photos. ")
+        : "No new photos added. ";
+      message += photoCountText() + ".";
+      status.textContent = message;
+      status.hidden = false;
+    });
+
+    clearButton.addEventListener("click", function () {
+      selectedPhotos.forEach(releasePreview);
+      selectedPhotos = [];
+      input.value = "";
+      renderSelection();
+      status.textContent = "All selected photos removed.";
+      status.hidden = false;
+    });
+
+    form.addEventListener("reset", function () {
+      selectedPhotos.forEach(releasePreview);
+      selectedPhotos = [];
+      renderSelection();
+      status.textContent = "";
+      status.hidden = true;
+    });
+
+    form.addEventListener("formdata", function (event) {
+      event.formData.delete(input.name);
+      selectedPhotos.forEach(function (file) {
+        event.formData.append(input.name, file, file.name);
+      });
+    });
+  }
+
   function initApiForms() {
     $$("form[data-api-form]").forEach(function (form) {
       form.addEventListener("submit", function (event) {
@@ -2762,6 +2873,7 @@
     initRelativeDates();
     initMapPreviews();
     initPhotoCarousel($(".gallery"));
+    initPropertyPhotoSelection();
     var dashboardPath = location.pathname.match(/(?:^|\/)(admin|agent|landlord|tenant)\//);
     if (dashboardPath) {
       document.body.classList.add("dashboard-theme", "dashboard-theme-" + dashboardPath[1]);

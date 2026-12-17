@@ -45,7 +45,7 @@ const passwordResetLimiter = rateLimit({
 });
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024, files: 11 },
+  limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter(req, file, done) {
     const allowed = file.fieldname === "id_file"
       ? ["image/jpeg", "image/png", "image/webp", "application/pdf"]
@@ -108,13 +108,17 @@ function publicProperty(row) {
   };
 }
 
-const nonDemoPropertyFilter = `
+const nonDemoPropertyOwnerFilter = `
   p.is_demo = 0
   AND EXISTS (
     SELECT 1 FROM users owner_account
     WHERE owner_account.id = p.owner_id AND owner_account.role = 'landlord'
       AND owner_account.status = 'active' AND owner_account.is_demo = 0
   )
+`;
+
+const nonDemoPropertyFilter = `
+  ${nonDemoPropertyOwnerFilter}
   AND EXISTS (
     SELECT 1 FROM users agent_account
     WHERE agent_account.id = p.agent_id AND agent_account.role = 'agent'
@@ -130,7 +134,7 @@ const userById = db.prepare(`
 
 router.post("/auth/register", authLimiter, upload.fields([
   { name: "id_file", maxCount: 1 },
-  { name: "photos", maxCount: 10 }
+  { name: "photos" }
 ]), asyncRoute(async (req, res) => {
   const name = value(req.body.name);
   const email = value(req.body.email).toLowerCase();
@@ -769,7 +773,7 @@ router.get("/media/:filename", async (req, res) => {
 });
 
 router.post("/properties", requireRole("landlord"), upload.fields([
-  { name: "photos", maxCount: 10 }
+  { name: "photos" }
 ]), async (req, res) => {
   const title = value(req.body.title);
   const propertyType = value(req.body.type);
@@ -817,7 +821,7 @@ router.get("/agent/pool", requireAgentReadAccess, async (req, res) => {
            p.amenities, p.state, p.area, p.rent, p.public_price, p.photos, p.created_at,
            owner.name AS owner_name
     FROM properties p LEFT JOIN users owner ON owner.id = p.owner_id
-    WHERE p.status = 'pool' AND p.deleted_at IS NULL AND ${nonDemoPropertyFilter}
+    WHERE p.status = 'pool' AND p.deleted_at IS NULL AND ${nonDemoPropertyOwnerFilter}
     ORDER BY p.created_at DESC, p.id DESC
   `).all()));
   res.json({ properties: rows.map((row) => ({

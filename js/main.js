@@ -561,7 +561,7 @@
     apply();
   }
 
-  /* Landlord: live price preview and photo previews ----------------------- */
+  /* Landlord: live price preview ------------------------------------------ */
   function initAddProperty() {
     var rent = $("#rent");
     if (rent) {
@@ -576,17 +576,12 @@
       });
     }
     var file = $('input[type=file][name=photos]');
-    if (!file) return;
+    if (!file || file.hasAttribute("data-property-photo-input")) return;
     var strip = document.createElement("ul");
     strip.className = "previews";
     file.closest(".drop").appendChild(strip);
     file.addEventListener("change", function () {
       var files = Array.prototype.slice.call(file.files);
-      if (files.length > 10) {
-        files = files.slice(0, 10);
-        try { var dt = new DataTransfer(); files.forEach(function (f) { dt.items.add(f); }); file.files = dt.files; } catch (e) {}
-        toast("Only the first 10 photos are kept.");
-      }
       strip.innerHTML = "";
       files.forEach(function (f) {
         var li = document.createElement("li"), img = document.createElement("img");

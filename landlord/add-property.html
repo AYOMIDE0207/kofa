@@ -341,17 +341,30 @@
                 <p class="mb-0">
                   <strong>Add clear photos of the house</strong>
                 </p>
-                <p class="hint">
-                  Front of the house, living room, kitchen and bedrooms. Up to
-                  10 photos.
+                <p class="hint" id="property-photo-help">
+                  Add as many JPG, PNG or WebP photos as you need in one or
+                  more rounds: front, rooms, kitchen, bathrooms and compound.
+                  Each photo can be up to 5 MB.
                 </p>
                 <input
                   type="file"
                   name="photos"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   multiple
-                  aria-label="Choose photos"
+                  aria-label="Add property photos"
+                  aria-describedby="property-photo-help"
+                  data-property-photo-input
                 />
+                <div class="landlord-photo-selection" data-property-photo-selection hidden>
+                  <div class="landlord-photo-selection-header">
+                    <strong data-property-photo-count></strong>
+                    <button class="landlord-photo-clear" type="button" data-clear-property-photos hidden>
+                      Remove all
+                    </button>
+                  </div>
+                  <ul class="landlord-photo-list" data-property-photo-list></ul>
+                </div>
+                <p class="hint landlord-photo-status" data-property-photo-status role="status" aria-live="polite" hidden></p>
               </div>
             </section>
             <section class="card">

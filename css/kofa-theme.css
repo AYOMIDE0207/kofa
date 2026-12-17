@@ -544,6 +544,10 @@ body[data-workspace] .side-user a { color: #5C687B; }
 .workspace-banner .btn { margin-top: .35rem; }
 .workspace-banner-photo { min-height: 248px; height: 100%; aspect-ratio: auto; }
 .workspace-banner-photo::after { position: absolute; inset: 0; content: ""; background: linear-gradient(90deg, rgba(20,38,61,.03), transparent 35%); }
+.workspace-banner .workspace-banner-copy h2 {
+  color: #FFFFFF;
+  text-shadow: 0 2px 14px rgba(0,0,0,.5);
+}
 
 .workspace-quick-actions { margin-top: 1.25rem; }
 .workspace-quick-actions .card-head { margin-bottom: .85rem; }
@@ -1461,3 +1465,94 @@ body[data-workspace].workspace-navigation-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   body[data-workspace] .sidebar { transition: none; }
 }
+
+.landlord-photo-selection {
+  width: min(100%, 560px);
+  margin: 1rem auto 0;
+  text-align: left;
+}
+.landlord-photo-selection-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  color: var(--ink);
+  font-size: .82rem;
+}
+.landlord-photo-clear {
+  min-height: 34px;
+  padding: .35rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--red);
+  background: var(--card);
+  font: inherit;
+  font-size: .73rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.landlord-photo-clear:hover { background: var(--red-bg); }
+.landlord-photo-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: .65rem;
+  margin: .7rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.landlord-photo-item {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--dash-line, var(--line));
+  border-radius: 14px;
+  background: var(--dash-surface-2, var(--card));
+}
+.landlord-photo-remove {
+  position: absolute;
+  top: .45rem;
+  right: .45rem;
+  z-index: 1;
+  display: grid;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--red);
+  background: var(--card);
+  box-shadow: 0 2px 6px rgba(0,0,0,.2);
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.landlord-photo-remove:hover { background: var(--red-bg); }
+.landlord-photo-remove:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.landlord-photo-item img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: var(--paper);
+}
+.landlord-photo-item-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem;
+  padding: .45rem;
+}
+.landlord-photo-filename {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dash-text, var(--text));
+  font-size: .72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.landlord-photo-status { margin: .55rem 0 0; text-align: left; }
