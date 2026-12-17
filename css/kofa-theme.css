@@ -724,6 +724,13 @@ body[data-workspace] .side-user a { color: #5C687B; }
 :root[data-theme] .home-page .site-nav a.btn { border-radius: 16px; }
 :root[data-theme] .home-page .site-nav a:hover { background: var(--paper); }
 :root[data-theme] .home-page .site-nav .btn { color: var(--plate-ink); }
+@media (max-width: 860px) {
+  :root[data-theme] .home-page .site-nav {
+    background: var(--card);
+    border-bottom-color: var(--line);
+    box-shadow: var(--surface-shadow);
+  }
+}
 :root[data-theme] .home-page .hero {
   padding-block: clamp(2.5rem, 5vw, 4.5rem);
   border-bottom: 1px solid var(--line);
